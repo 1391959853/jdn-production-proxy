@@ -17,9 +17,9 @@
 #   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.yaml 后：
 #     sudo docker compose up -d
 #
-# 构建阶段经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）
-# 下载 v2.1.1 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
-# 本机无需 Go，也无需事先拉仓库。
+# 构建阶段若当前目录有 bin/ 与 entrypoint.sh 会直接使用（无需下载）；
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v2.1.1
+# 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；本机无需 Go。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
@@ -65,14 +65,36 @@ services:
          && command -v chromium >/dev/null 2>&1 \
          && command -v openvpn >/dev/null 2>&1
 
-        RUN curl -fsSL "$${JDN_REPO}/archive/refs/tags/v$${JDN_VERSION}.tar.gz" \
-              | tar xz -C /tmp \
-         && cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn \
-         && cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/entrypoint.sh" /usr/local/bin/entrypoint.sh \
-         && rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" \
-         && chmod 0755 /usr/local/bin/jdn /usr/local/bin/entrypoint.sh \
-         && mkdir -p /data \
-         && chmod 0700 /data
+        # 优先使用构建上下文里的 bin/ 与 entrypoint.sh（仓库目录直接构建时无需下载）；
+        # 只粘贴 compose 文件时才从 JDN_REPO 下载发布包，失败会重试并回退 GitHub 直连。
+        RUN --mount=type=bind,target=/ctx \
+            set -eux; \
+            if [ -f "/ctx/bin/jdn-linux-$${TARGETARCH}" ] && [ -f /ctx/entrypoint.sh ]; then \
+              echo "使用构建上下文中的预编译二进制"; \
+              cp "/ctx/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn; \
+              cp /ctx/entrypoint.sh /usr/local/bin/entrypoint.sh; \
+            else \
+              echo "下载发布包 v$${JDN_VERSION} ..."; \
+              rm -f /tmp/jdn-release.tar.gz; \
+              if ! curl -fL --retry 3 --retry-delay 5 --retry-all-errors \
+                   --connect-timeout 30 --max-time 600 \
+                   -o /tmp/jdn-release.tar.gz \
+                   "$${JDN_REPO}/archive/refs/tags/v$${JDN_VERSION}.tar.gz"; then \
+                echo "主下载源失败，尝试 GitHub 直连 ..."; \
+                curl -fL --retry 3 --retry-delay 5 --retry-all-errors \
+                  --connect-timeout 30 --max-time 600 \
+                  -o /tmp/jdn-release.tar.gz \
+                  "https://github.com/1391959853/jdn-production-proxy/archive/refs/tags/v$${JDN_VERSION}.tar.gz"; \
+              fi; \
+              gzip -t /tmp/jdn-release.tar.gz; \
+              tar xzf /tmp/jdn-release.tar.gz -C /tmp; \
+              cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn; \
+              cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/entrypoint.sh" /usr/local/bin/entrypoint.sh; \
+              rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" /tmp/jdn-release.tar.gz; \
+            fi; \
+            chmod 0755 /usr/local/bin/jdn /usr/local/bin/entrypoint.sh; \
+            mkdir -p /data; \
+            chmod 0700 /data
 
         ENV JDN_DATA=/data \
             JDN_ADDR=:8088 \
@@ -124,7 +146,7 @@ volumes:
   jdn-data:
 ```
 
-`compose.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
+`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/` 和 `entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。
 
 要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；镜像内 Alpine 的 apk 包源默认切到华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 覆盖）。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
 
@@ -190,5 +212,6 @@ curl -fsS http://127.0.0.1:8088/healthz   # 本地健康检查
 - 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized`：旧 Dockerfile 的 `# syntax` 指令要拉取前端镜像，用当前目录的 Dockerfile（已去掉该指令）重试。
 - 拉取基础镜像报 `401 Unauthorized`、IPv6 `connection reset by peer`：默认基础镜像已改为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像。
 - 构建长时间停在 `apk add ... chromium`：chromium 包很大，已默认切到华为云镜像并保留 apk 输出；仍慢时用 `APK_MIRROR=<Alpine 镜像域名>` 换源（方式一在 Compose 项目环境变量里加，方式二执行 `APK_MIRROR=... sudo -E ./deploy.sh`）。
+- 构建停在第 7 步或提示下载发布包失败：构建目录里有 `bin/` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`。可设置 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源，下载已带重试和 GitHub 直连回退。
 
 更完整的使用说明见 [`docs/node-deployment.md`](docs/node-deployment.md)，普通部署只看本页也够。

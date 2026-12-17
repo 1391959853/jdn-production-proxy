@@ -7,6 +7,7 @@
 - 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64` 并更新 `SHA256SUMS.txt`；`VERSION` 与二进制 `version` 均为 `2.1.1`。
 - 方式一统一使用仓库根目录 `compose.yaml`（删除 `compose.single.yaml`），与 fnOS/通用 Compose 默认文件名一致；`README.md` 内嵌的 compose 代码同步更新。
 - 修复构建长时间停在 `apk add ... chromium`：Alpine apk 源由 `mirrors.aliyun.com` 改为 `mirrors.huaweicloud.com`（阿里云对 apk 的 HTTP/1.1 下载约 0.5–0.6 MB/s，chromium 包约 113 MB，且 apk 输出被重定向到 `/dev/null`，看起来像卡死）；apk 输出不再重定向，并新增 `APK_MIRROR` 构建参数（`Dockerfile`、`compose.yaml`、`build.sh` 同步）。
+- 修复方式一第 7 步下载发布包失败：构建目录有 `bin/` 与 `entrypoint.sh` 时直接拷贝本地文件；否则 `curl` 增加重试、超时、gzip 完整性校验与 GitHub 直连回退，并显示下载进度。
 
 ## 2.1.0 — 2026-12-17
 
