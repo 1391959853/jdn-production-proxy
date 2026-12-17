@@ -23,7 +23,9 @@ LABEL org.opencontainers.image.title="jdn-node" \
 
 # iproute2：可选 mv0 出口网卡；ca-certificates/curl：健康检查与 HTTPS 心跳。
 # chromium：远程浏览器运行环境；openvpn：控制网段 VPN 客户端。
+# Alpine 包源切到阿里云镜像（dl-cdn.alpinelinux.org 国内常拉不动）。
 RUN if command -v apk >/dev/null 2>&1; then \
+      sed -i 's#https\?://dl-cdn.alpinelinux.org#https://mirrors.aliyun.com#g' /etc/apk/repositories; \
       apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null; \
     elif command -v apt-get >/dev/null 2>&1; then \
       apt-get update >/dev/null && apt-get install -y --no-install-recommends \

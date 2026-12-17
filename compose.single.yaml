@@ -33,7 +33,9 @@ services:
               org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
               org.opencontainers.image.version="$${JDN_VERSION}"
 
+        # Alpine 包源切到阿里云镜像（dl-cdn.alpinelinux.org 国内常拉不动）。
         RUN if command -v apk >/dev/null 2>&1; then \
+              sed -i 's#https\?://dl-cdn.alpinelinux.org#https://mirrors.aliyun.com#g' /etc/apk/repositories; \
               apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null; \
             elif command -v apt-get >/dev/null 2>&1; then \
               apt-get update >/dev/null && apt-get install -y --no-install-recommends \

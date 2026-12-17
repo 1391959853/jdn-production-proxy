@@ -47,7 +47,9 @@ services:
               org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
               org.opencontainers.image.version="$${JDN_VERSION}"
 
+        # Alpine 包源切到阿里云镜像（dl-cdn.alpinelinux.org 国内常拉不动）。
         RUN if command -v apk >/dev/null 2>&1; then \
+              sed -i 's#https\?://dl-cdn.alpinelinux.org#https://mirrors.aliyun.com#g' /etc/apk/repositories; \
               apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null; \
             elif command -v apt-get >/dev/null 2>&1; then \
               apt-get update >/dev/null && apt-get install -y --no-install-recommends \
@@ -120,7 +122,7 @@ volumes:
 
 `compose.single.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.0` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
 
-要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
+要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；镜像内 Alpine 的 apk 包源也切到了 `mirrors.aliyun.com`。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
 
 ## 方式二：拉取仓库后一键部署
 

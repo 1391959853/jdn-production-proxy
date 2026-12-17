@@ -106,6 +106,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 容器启动后马上退出 | 看 `docker logs jdn-node` 里的报错信息 |
 | 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized` | 旧 Dockerfile 的 `# syntax` 指令会拉取前端镜像；使用当前目录的 Dockerfile（已移除该指令）重试 |
 | 拉取基础镜像失败（`401 Unauthorized`、IPv6 `connection reset` 等） | 默认基础镜像为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像 |
+| 构建时 apk 拉包超时或失败 | 镜像内 apk 源已切到 `mirrors.aliyun.com`；仍失败时检查节点到该镜像源的网络（可换 `BASE` 用其他基础镜像） |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 
