@@ -21,7 +21,7 @@
 # 下载 v2.1.0 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
 # 本机无需 Go，也无需事先拉仓库。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
-# 并能拉取基础镜像（默认 alpine:3.20，可用 BASE=... 覆盖）。
+# 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
 # 出口方式、控制面/业务面分工与 compose.yaml 一致；可选出口参数同样用环境变量
 # PARENT_IFACE / MV_IP / MV_GATEWAY / MV_PREFIX 传入。
@@ -32,11 +32,11 @@ services:
     build:
       context: .
       args:
-        BASE: ${BASE:-alpine:3.20}
+        BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
         JDN_VERSION: ${JDN_VERSION:-2.1.0}
       dockerfile_inline: |
-        ARG BASE=alpine:3.20
+        ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
@@ -54,7 +54,7 @@ services:
                 iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \
                 && rm -rf /var/lib/apt/lists/*; \
             else \
-              echo "基础镜像既无 apk 也无 apt，请用 BASE=alpine:3.20"; exit 1; \
+              echo "基础镜像既无 apk 也无 apt，请用 BASE=docker.m.daocloud.io/library/alpine:3.20"; exit 1; \
             fi \
          && command -v chromium >/dev/null 2>&1 \
          && command -v openvpn >/dev/null 2>&1
@@ -120,7 +120,7 @@ volumes:
 
 `compose.single.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.0` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
 
-要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接与基础镜像（`BASE=...` 可换）；文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
+要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
 
 ## 方式二：拉取仓库后一键部署
 
@@ -182,5 +182,6 @@ curl -fsS http://127.0.0.1:8088/healthz   # 本地健康检查
 - 页面打不开：确认 `docker ps` 里 `jdn-node` 在运行，再试 `docker logs jdn-node`。
 - 自动选 IP 失败（网段不是 /24 或地址都被占了）：加 `--ip <一个空闲地址>` 手动指定。
 - 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized`：旧 Dockerfile 的 `# syntax` 指令要拉取前端镜像，用当前目录的 Dockerfile（已去掉该指令）重试。
+- 拉取基础镜像报 `401 Unauthorized`、IPv6 `connection reset by peer`：默认基础镜像已改为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像。
 
 更完整的使用说明见 [`docs/node-deployment.md`](docs/node-deployment.md)，普通部署只看本页也够。

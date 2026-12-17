@@ -12,6 +12,7 @@
 - 新增 `deploy.sh`：一键构建并部署（自动检查 Docker、非 root 自动 `sudo` 重新执行），参数原样转发给 `build.sh`。
 - `docs/node-deployment.md` 改写为面向普通用户的使用说明（准备 → 部署 → 接入 → 日常维护 → 排障 → 注意事项）。
 - `Dockerfile` 移除 `# syntax=docker/dockerfile:1.7`（fnOS 等镜像源拉取 `docker/dockerfile` 前端镜像会 401），`TARGETARCH` 增加 `amd64` 默认兜底（BuildKit 仍自动注入目标架构）。
+- 基础镜像默认改为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（`Dockerfile`、`build.sh`、`compose.yaml`、`compose.single.yaml` 同步），避开 Docker Hub 直连与 IPv6 拉取失败；`compose.yaml` 增加 `pull_policy: build`。
 - 新增 `compose.single.yaml`：单文件 compose（`build.dockerfile_inline` + 构建时经 `JDN_REPO` 仓库链接下载 v2.1.0 发布包，默认前缀 `ghproxy.q114.top`），只需这一个文件即可 `docker compose up` 构建部署。
 
 ## 2.1.0（节点组件）— 历史基线

@@ -14,9 +14,10 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        BASE: ${BASE:-alpine:3.20}
+        BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
     image: jdn-node:2.1.0
     container_name: jdn-node
+    pull_policy: build
     restart: unless-stopped
 
     # host 网络 + privileged：可选建 macvlan 子接口并写 IPv6 sysctl

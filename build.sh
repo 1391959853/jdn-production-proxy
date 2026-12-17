@@ -134,13 +134,13 @@ fi
 
 # ---------------------------------------------------------------- 基础镜像
 if [ -z "$BASE" ]; then
-  for cand in alpine:3.20 alpine:3.19 alpine:latest debian:12-slim debian:bookworm-slim ubuntu:24.04 ubuntu:22.04; do
+  for cand in docker.m.daocloud.io/library/alpine:3.20 alpine:3.20 alpine:3.19 alpine:latest debian:12-slim debian:bookworm-slim ubuntu:24.04 ubuntu:22.04; do
     if docker image inspect "$cand" >/dev/null 2>&1; then BASE=$cand; break; fi
   done
 fi
 if [ -z "$BASE" ]; then
-  warn "本机没有现成的基础镜像，将尝试拉取 alpine:3.20（需要能连镜像源）"
-  BASE=alpine:3.20
+  warn "本机没有现成的基础镜像，将尝试拉取 docker.m.daocloud.io/library/alpine:3.20（国内 IPv4 镜像，需要能联网）"
+  BASE=docker.m.daocloud.io/library/alpine:3.20
 fi
 ok "基础镜像：$BASE"
 

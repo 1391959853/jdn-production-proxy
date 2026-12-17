@@ -11,10 +11,10 @@
 #   不使用 "# syntax=docker/dockerfile:1.7"：部分镜像源（如 fnOS 的 docker.fnnas.com）
 #   无法拉取 docker/dockerfile 前端镜像（401），命令全用内置语法即可。
 #
-#   不含 Runner、脚本库、任务领取/执行或脚本目录。默认 alpine；
+#   不含 Runner、脚本库、任务领取/执行或脚本目录。默认国内镜像 docker.m.daocloud.io/library/alpine:3.20（仅 IPv4）；
 #   build.sh 会探测本机已有镜像并用 --build-arg BASE=... 传入。
 # =============================================================================
-ARG BASE=alpine:3.20
+ARG BASE=docker.m.daocloud.io/library/alpine:3.20
 FROM ${BASE}
 
 LABEL org.opencontainers.image.title="jdn-node" \
@@ -30,7 +30,7 @@ RUN if command -v apk >/dev/null 2>&1; then \
         iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \
         && rm -rf /var/lib/apt/lists/*; \
     else \
-      echo "基础镜像既无 apk 也无 apt，请用 --build-arg BASE=alpine:3.20"; exit 1; \
+      echo "基础镜像既无 apk 也无 apt，请用 --build-arg BASE=docker.m.daocloud.io/library/alpine:3.20"; exit 1; \
     fi \
  && command -v chromium >/dev/null 2>&1 \
  && command -v openvpn >/dev/null 2>&1
