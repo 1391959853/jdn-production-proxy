@@ -39,6 +39,7 @@ NET=${NET:-jdnnet}
 NAME=${NAME:-jdn-node}
 VOLUME=${VOLUME:-jdn-data}
 BASE=${BASE:-}
+APK_MIRROR=${APK_MIRROR:-mirrors.huaweicloud.com}
 DO_RUN=0
 DO_DOWN=0
 IP=""
@@ -148,6 +149,7 @@ ok "基础镜像：$BASE"
 log "构建镜像 $IMAGE:$TAG（二进制 $NODE_BIN，不联网、不编译源码）"
 docker build \
   --build-arg BASE="$BASE" \
+  --build-arg APK_MIRROR="$APK_MIRROR" \
   --build-arg TARGETARCH="$ARCH_NAME" \
   -t "$IMAGE:$TAG" \
   --label "jdn.version=$TAG" \

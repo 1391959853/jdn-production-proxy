@@ -23,10 +23,14 @@ LABEL org.opencontainers.image.title="jdn-node" \
 
 # iproute2：可选 mv0 出口网卡；ca-certificates/curl：健康检查与 HTTPS 心跳。
 # chromium：远程浏览器运行环境；openvpn：控制网段 VPN 客户端。
-# Alpine 包源切到阿里云镜像（dl-cdn.alpinelinux.org 国内常拉不动）。
+# Alpine 包源切到华为云镜像（dl-cdn.alpinelinux.org 国内常拉不动；
+# 阿里云对 apk 的 HTTP/1.1 下载限速明显，chromium 包大，构建会长时间没有输出）。
+# 只填镜像域名，可用 --build-arg APK_MIRROR=... 换成其他 Alpine 镜像。
+ARG APK_MIRROR=mirrors.huaweicloud.com
+
 RUN if command -v apk >/dev/null 2>&1; then \
-      sed -i 's#https\?://dl-cdn.alpinelinux.org#https://mirrors.aliyun.com#g' /etc/apk/repositories; \
-      apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null; \
+      sed -i "s#dl-cdn\.alpinelinux\.org#${APK_MIRROR}#g" /etc/apk/repositories; \
+      apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn; \
     elif command -v apt-get >/dev/null 2>&1; then \
       apt-get update >/dev/null && apt-get install -y --no-install-recommends \
         iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \

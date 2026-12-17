@@ -4,18 +4,18 @@
 
 只需要一台装了 Docker 的 Linux 机器（amd64 或 arm64）。下面两种方式任选其一：
 
-- **方式一：compose 直接填** —— 只需要 `compose.single.yaml`，构建时通过仓库链接自动下载二进制。
+- **方式一：compose 直接填** —— 只需要 `compose.yaml`，构建时通过仓库链接自动下载二进制。
 - **方式二：拉取仓库后一键部署** —— 把整个仓库拉到节点机器，执行 `sudo ./deploy.sh`。
 
 ## 方式一：compose 直接填
 
-把下面的 compose 代码整体粘贴到 Compose 项目的 YAML 输入框即可（与仓库里的 [`compose.single.yaml`](compose.single.yaml) 内容一致）：
+把下面的 compose 代码整体粘贴到 Compose 项目的 YAML 输入框即可（与仓库里的 [`compose.yaml`](compose.yaml) 内容一致）：
 
 ```yaml
 # jdn 节点 —— 方式一：compose 直接填（只需要本文件，无需克隆仓库）
 #
-#   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.single.yaml 后：
-#     sudo docker compose -f compose.single.yaml up -d
+#   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.yaml 后：
+#     sudo docker compose up -d
 #
 # 构建阶段经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）
 # 下载 v2.1.1 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
@@ -23,7 +23,7 @@
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
-# 出口方式、控制面/业务面分工与 compose.yaml 一致；可选出口参数同样用环境变量
+# 出口方式、控制面/业务面分工与方式二（Dockerfile 本地构建）一致；可选出口参数同样用环境变量
 # PARENT_IFACE / MV_IP / MV_GATEWAY / MV_PREFIX 传入。
 # 需要自动探测网卡与空闲 IP 时，用“方式二”：拉取仓库后执行 sudo ./deploy.sh。
 
@@ -33,12 +33,14 @@ services:
       context: .
       args:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
+        APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
         JDN_VERSION: ${JDN_VERSION:-2.1.1}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
+        ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
         ARG JDN_VERSION=2.1.1
         ARG TARGETARCH=amd64
@@ -47,10 +49,12 @@ services:
               org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
               org.opencontainers.image.version="$${JDN_VERSION}"
 
-        # Alpine 包源切到阿里云镜像（dl-cdn.alpinelinux.org 国内常拉不动）。
+        # Alpine 包源切到华为云镜像（dl-cdn.alpinelinux.org 国内常拉不动；
+        # 阿里云对 apk 的 HTTP/1.1 下载限速明显，chromium 包大，构建会长时间没有输出）。
+        # 只填镜像域名，可用 APK_MIRROR=... 换成其他 Alpine 镜像。
         RUN if command -v apk >/dev/null 2>&1; then \
-              sed -i 's#https\?://dl-cdn.alpinelinux.org#https://mirrors.aliyun.com#g' /etc/apk/repositories; \
-              apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null; \
+              sed -i "s#dl-cdn\.alpinelinux\.org#$${APK_MIRROR}#g" /etc/apk/repositories; \
+              apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn; \
             elif command -v apt-get >/dev/null 2>&1; then \
               apt-get update >/dev/null && apt-get install -y --no-install-recommends \
                 iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \
@@ -120,9 +124,9 @@ volumes:
   jdn-data:
 ```
 
-`compose.single.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
+`compose.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
 
-要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；镜像内 Alpine 的 apk 包源也切到了 `mirrors.aliyun.com`。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
+要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；镜像内 Alpine 的 apk 包源默认切到华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 覆盖）。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
 
 ## 方式二：拉取仓库后一键部署
 
@@ -170,7 +174,7 @@ http://192.168.1.253:8088
 
 - 节点数据保存在 Docker 卷 `jdn-data`（容器内 `/data`），`--down` 或重建镜像都不会丢。
 - 机器重启后容器会自动启动（`--restart unless-stopped`）。
-- 在仓库目录里用 `compose.yaml` 可直接 `sudo docker compose up -d --build`（本地构建镜像，需 BuildKit 自动注入 `TARGETARCH`）；本机已有其他基础镜像时用 `BASE=<镜像>` 指定（不会像 `build.sh` 那样自动探测）。不指定 `MV_IP` 时 mv0 只有 IPv6，配置页用宿主 IP 访问；要自动选空闲 IP 就用 `sudo ./deploy.sh`。
+- 方式一在仓库目录执行 `sudo docker compose up -d` 即可（`compose.yaml` 已写 `pull_policy: build`）；方式二用 `sudo ./deploy.sh` 自动探测网卡和空闲 IP。不指定 `MV_IP` 时 mv0 只有 IPv6，配置页用宿主 IP 访问。
 
 ## 出问题先看这里
 
@@ -185,5 +189,6 @@ curl -fsS http://127.0.0.1:8088/healthz   # 本地健康检查
 - 自动选 IP 失败（网段不是 /24 或地址都被占了）：加 `--ip <一个空闲地址>` 手动指定。
 - 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized`：旧 Dockerfile 的 `# syntax` 指令要拉取前端镜像，用当前目录的 Dockerfile（已去掉该指令）重试。
 - 拉取基础镜像报 `401 Unauthorized`、IPv6 `connection reset by peer`：默认基础镜像已改为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像。
+- 构建长时间停在 `apk add ... chromium`：chromium 包很大，已默认切到华为云镜像并保留 apk 输出；仍慢时用 `APK_MIRROR=<Alpine 镜像域名>` 换源（方式一在 Compose 项目环境变量里加，方式二执行 `APK_MIRROR=... sudo -E ./deploy.sh`）。
 
 更完整的使用说明见 [`docs/node-deployment.md`](docs/node-deployment.md)，普通部署只看本页也够。

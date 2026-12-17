@@ -5,6 +5,8 @@
 - 心跳上报连接延迟：节点测量每次心跳请求的往返耗时，随下一次心跳以 `latency_ms` 上报；用户端节点卡片由「最后心跳」改为显示「连接延迟」，节点详情仍保留最后心跳。
 - 接入配置解密保存后立即清除旧的「接入配置不完整」心跳错误提示，避免节点本地页在首次心跳成功前显示过期错误。
 - 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64` 并更新 `SHA256SUMS.txt`；`VERSION` 与二进制 `version` 均为 `2.1.1`。
+- 方式一统一使用仓库根目录 `compose.yaml`（删除 `compose.single.yaml`），与 fnOS/通用 Compose 默认文件名一致；`README.md` 内嵌的 compose 代码同步更新。
+- 修复构建长时间停在 `apk add ... chromium`：Alpine apk 源由 `mirrors.aliyun.com` 改为 `mirrors.huaweicloud.com`（阿里云对 apk 的 HTTP/1.1 下载约 0.5–0.6 MB/s，chromium 包约 113 MB，且 apk 输出被重定向到 `/dev/null`，看起来像卡死）；apk 输出不再重定向，并新增 `APK_MIRROR` 构建参数（`Dockerfile`、`compose.yaml`、`build.sh` 同步）。
 
 ## 2.1.0 — 2026-12-17
 

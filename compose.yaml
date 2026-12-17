@@ -1,20 +1,76 @@
-# jdn 节点 —— docker compose 部署（可选路径）
+# jdn 节点 —— 方式一：compose 直接填（只需要本文件，无需克隆仓库）
 #
-#   首次：sudo docker compose up -d --build   # 构建镜像并启动（需 BuildKit 注入 TARGETARCH）
-#         或先 sudo ./build.sh 再 docker compose up -d（build.sh 自动探测本机基础镜像/网卡/IP）
+#   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.yaml 后：
+#     sudo docker compose up -d
 #
-#   出口方式：host 网络 + 容器内可选自建 macvlan 子接口 mv0（见 entrypoint.sh）
-#   控制面：jdn 看门狗启动 openvpn，只装配置里的控制网段路由；
-#   业务面：转发与浏览器走节点默认路由，不走 VPN。
-#   本地配置页只用于本机接入：设备码、公钥与密文配置填写，不依赖中心登录态。
+# 构建阶段经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）
+# 下载 v2.1.1 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
+# 本机无需 Go，也无需事先拉仓库。
+# 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
+# 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
+#
+# 出口方式、控制面/业务面分工与方式二（Dockerfile 本地构建）一致；可选出口参数同样用环境变量
+# PARENT_IFACE / MV_IP / MV_GATEWAY / MV_PREFIX 传入。
+# 需要自动探测网卡与空闲 IP 时，用“方式二”：拉取仓库后执行 sudo ./deploy.sh。
 
 services:
   jdn-node:
     build:
       context: .
-      dockerfile: Dockerfile
       args:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
+        APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
+        JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
+        JDN_VERSION: ${JDN_VERSION:-2.1.1}
+      dockerfile_inline: |
+        ARG BASE=docker.m.daocloud.io/library/alpine:3.20
+        FROM $${BASE}
+
+        ARG APK_MIRROR=mirrors.huaweicloud.com
+        ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
+        ARG JDN_VERSION=2.1.1
+        ARG TARGETARCH=amd64
+
+        LABEL org.opencontainers.image.title="jdn-node" \
+              org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
+              org.opencontainers.image.version="$${JDN_VERSION}"
+
+        # Alpine 包源切到华为云镜像（dl-cdn.alpinelinux.org 国内常拉不动；
+        # 阿里云对 apk 的 HTTP/1.1 下载限速明显，chromium 包大，构建会长时间没有输出）。
+        # 只填镜像域名，可用 APK_MIRROR=... 换成其他 Alpine 镜像。
+        RUN if command -v apk >/dev/null 2>&1; then \
+              sed -i "s#dl-cdn\.alpinelinux\.org#$${APK_MIRROR}#g" /etc/apk/repositories; \
+              apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn; \
+            elif command -v apt-get >/dev/null 2>&1; then \
+              apt-get update >/dev/null && apt-get install -y --no-install-recommends \
+                iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \
+                && rm -rf /var/lib/apt/lists/*; \
+            else \
+              echo "基础镜像既无 apk 也无 apt，请用 BASE=docker.m.daocloud.io/library/alpine:3.20"; exit 1; \
+            fi \
+         && command -v chromium >/dev/null 2>&1 \
+         && command -v openvpn >/dev/null 2>&1
+
+        RUN curl -fsSL "$${JDN_REPO}/archive/refs/tags/v$${JDN_VERSION}.tar.gz" \
+              | tar xz -C /tmp \
+         && cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn \
+         && cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/entrypoint.sh" /usr/local/bin/entrypoint.sh \
+         && rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" \
+         && chmod 0755 /usr/local/bin/jdn /usr/local/bin/entrypoint.sh \
+         && mkdir -p /data \
+         && chmod 0700 /data
+
+        ENV JDN_DATA=/data \
+            JDN_ADDR=:8088 \
+            TZ=Asia/Shanghai
+
+        VOLUME ["/data"]
+        EXPOSE 8088
+
+        HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+          CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
+
+        ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
     image: jdn-node:2.1.1
     container_name: jdn-node
     pull_policy: build

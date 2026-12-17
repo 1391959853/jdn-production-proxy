@@ -19,13 +19,13 @@
 
 ### 2.1 方式一：compose 直接填
 
-把 README 或仓库根目录 `compose.single.yaml` 中的 compose 代码整体粘进 Compose 项目的 YAML 输入框；保存为 `compose.single.yaml` 后也可在节点机器上执行：
+把 README 或仓库根目录 `compose.yaml` 中的 compose 代码整体粘进 Compose 项目的 YAML 输入框；在节点机器上进入仓库目录后直接执行：
 
 ```bash
-sudo docker compose -f compose.single.yaml up -d
+sudo docker compose up -d
 ```
 
-`compose.single.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）。部署后打开 `http://<节点机器IP>:8088`。
+`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。部署后打开 `http://<节点机器IP>:8088`。
 
 ### 2.2 方式二：拉取仓库后一键部署
 
@@ -106,7 +106,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 容器启动后马上退出 | 看 `docker logs jdn-node` 里的报错信息 |
 | 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized` | 旧 Dockerfile 的 `# syntax` 指令会拉取前端镜像；使用当前目录的 Dockerfile（已移除该指令）重试 |
 | 拉取基础镜像失败（`401 Unauthorized`、IPv6 `connection reset` 等） | 默认基础镜像为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像 |
-| 构建时 apk 拉包超时或失败 | 镜像内 apk 源已切到 `mirrors.aliyun.com`；仍失败时检查节点到该镜像源的网络（可换 `BASE` 用其他基础镜像） |
+| 构建时 apk 拉包很慢、超时或失败 | 默认已切到 `mirrors.huaweicloud.com`（chromium 包约 113 MB，需要下载一会儿）；仍慢或失败时用 `APK_MIRROR=<Alpine 镜像域名>` 换源，或检查节点到该镜像源的网络（可换 `BASE` 用其他基础镜像） |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 
@@ -115,4 +115,4 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 - 节点容器需要 `--network host` 和 `--privileged`，这是节点正常工作的前提。
 - 节点只负责网络转发和浏览器，不保存你的京东账号 Cookie；Cookie 由中心管理。
 - 节点数据卷 `jdn-data` 里保存的是本机设备身份和节点配置，请不要随意删除或外传。
-- 更多部署方式（如 `compose.yaml`）见项目根目录的 `README.md`。
+- 更多部署方式（如方式二一键部署）见项目根目录的 `README.md`。
