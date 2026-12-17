@@ -25,7 +25,7 @@
 sudo docker compose -f compose.single.yaml up -d
 ```
 
-`compose.single.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.0` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）。部署后打开 `http://<节点机器IP>:8088`。
+`compose.single.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）。部署后打开 `http://<节点机器IP>:8088`。
 
 ### 2.2 方式二：拉取仓库后一键部署
 

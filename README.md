@@ -1,4 +1,4 @@
-# JDN 节点（正式版 v2.1.0）
+# JDN 节点（正式版 v2.1.1）
 
 这是 JDN 的节点部署包，已经带好可执行文件，**不需要装 Go、不需要编译**。
 
@@ -18,7 +18,7 @@
 #     sudo docker compose -f compose.single.yaml up -d
 #
 # 构建阶段经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）
-# 下载 v2.1.0 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
+# 下载 v2.1.1 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
 # 本机无需 Go，也无需事先拉仓库。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
@@ -34,13 +34,13 @@ services:
       args:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-2.1.0}
+        JDN_VERSION: ${JDN_VERSION:-2.1.1}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=2.1.0
+        ARG JDN_VERSION=2.1.1
         ARG TARGETARCH=amd64
 
         LABEL org.opencontainers.image.title="jdn-node" \
@@ -81,7 +81,7 @@ services:
           CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:2.1.0
+    image: jdn-node:2.1.1
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped
@@ -120,7 +120,7 @@ volumes:
   jdn-data:
 ```
 
-`compose.single.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.0` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
+`compose.single.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。
 
 要求 Docker Compose v2.17+（支持 `dockerfile_inline`），构建期间能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；镜像内 Alpine 的 apk 包源也切到了 `mirrors.aliyun.com`。文件里已写 `pull_policy: build`，`up` 会直接构建镜像。部署后浏览器打开 `http://<节点机器IP>:8088`。
 
