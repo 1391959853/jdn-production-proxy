@@ -9,11 +9,113 @@
 
 ## 方式一：compose 直接填
 
-把 [`compose.single.yaml`](compose.single.yaml) 的内容整体粘贴到 Compose 项目的 YAML 输入框；或先在节点机器上保存为文件：
+把下面的 compose 代码整体粘贴到 Compose 项目的 YAML 输入框即可（与仓库里的 [`compose.single.yaml`](compose.single.yaml) 内容一致）：
 
-```bash
-curl -fsSL https://ghproxy.q114.top/https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/compose.single.yaml -o compose.single.yaml
-sudo docker compose -f compose.single.yaml up -d
+```yaml
+# jdn 节点 —— 方式一：compose 直接填（只需要本文件，无需克隆仓库）
+#
+#   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.single.yaml 后：
+#     sudo docker compose -f compose.single.yaml up -d
+#
+# 构建阶段经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）
+# 下载 v2.1.0 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；
+# 本机无需 Go，也无需事先拉仓库。
+# 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
+# 并能拉取基础镜像（默认 alpine:3.20，可用 BASE=... 覆盖）。
+#
+# 出口方式、控制面/业务面分工与 compose.yaml 一致；可选出口参数同样用环境变量
+# PARENT_IFACE / MV_IP / MV_GATEWAY / MV_PREFIX 传入。
+# 需要自动探测网卡与空闲 IP 时，用“方式二”：拉取仓库后执行 sudo ./deploy.sh。
+
+services:
+  jdn-node:
+    build:
+      context: .
+      args:
+        BASE: ${BASE:-alpine:3.20}
+        JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
+        JDN_VERSION: ${JDN_VERSION:-2.1.0}
+      dockerfile_inline: |
+        ARG BASE=alpine:3.20
+        FROM $${BASE}
+
+        ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
+        ARG JDN_VERSION=2.1.0
+        ARG TARGETARCH=amd64
+
+        LABEL org.opencontainers.image.title="jdn-node" \
+              org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
+              org.opencontainers.image.version="$${JDN_VERSION}"
+
+        RUN if command -v apk >/dev/null 2>&1; then \
+              apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null; \
+            elif command -v apt-get >/dev/null 2>&1; then \
+              apt-get update >/dev/null && apt-get install -y --no-install-recommends \
+                iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \
+                && rm -rf /var/lib/apt/lists/*; \
+            else \
+              echo "基础镜像既无 apk 也无 apt，请用 BASE=alpine:3.20"; exit 1; \
+            fi \
+         && command -v chromium >/dev/null 2>&1 \
+         && command -v openvpn >/dev/null 2>&1
+
+        RUN curl -fsSL "$${JDN_REPO}/archive/refs/tags/v$${JDN_VERSION}.tar.gz" \
+              | tar xz -C /tmp \
+         && cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn \
+         && cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/entrypoint.sh" /usr/local/bin/entrypoint.sh \
+         && rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" \
+         && chmod 0755 /usr/local/bin/jdn /usr/local/bin/entrypoint.sh \
+         && mkdir -p /data \
+         && chmod 0700 /data
+
+        ENV JDN_DATA=/data \
+            JDN_ADDR=:8088 \
+            TZ=Asia/Shanghai
+
+        VOLUME ["/data"]
+        EXPOSE 8088
+
+        HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+          CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
+
+        ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+    image: jdn-node:2.1.0
+    container_name: jdn-node
+    pull_policy: build
+    restart: unless-stopped
+
+    # host 网络 + privileged：可选建 macvlan 子接口并写 IPv6 sysctl
+    network_mode: host
+    privileged: true
+
+    environment:
+      JDN_DATA: /data
+      JDN_ADDR: ":8088"
+      JDN_IFACE: mv0
+      TZ: Asia/Shanghai
+
+      # 可选业务出口接口 mv0
+      PARENT_IFACE: ${PARENT_IFACE:-}
+      MV_IP: ${MV_IP:-}
+      MV_GATEWAY: ${MV_GATEWAY:-}
+      MV_PREFIX: ${MV_PREFIX:-24}
+
+      # 组件可执行文件（留空则依次读配置/默认值）
+      JDN_BROWSER_BIN: ${JDN_BROWSER_BIN:-chromium}
+      JDN_OPENVPN_BIN: ${JDN_OPENVPN_BIN:-openvpn}
+
+    volumes:
+      - jdn-data:/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  jdn-data:
 ```
 
 `compose.single.yaml` 内联了 Dockerfile，构建时经 `ghproxy.q114.top` 从仓库链接下载 `v2.1.0` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像，不需要事先克隆仓库（仓库地址可用 `JDN_REPO` 覆盖）。

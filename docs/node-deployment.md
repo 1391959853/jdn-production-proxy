@@ -19,10 +19,9 @@
 
 ### 2.1 方式一：compose 直接填
 
-把仓库根目录 `compose.single.yaml` 的内容整体粘进 Compose 项目的 YAML 输入框；或在节点机器上保存该文件后执行：
+把 README 或仓库根目录 `compose.single.yaml` 中的 compose 代码整体粘进 Compose 项目的 YAML 输入框；保存为 `compose.single.yaml` 后也可在节点机器上执行：
 
 ```bash
-curl -fsSL https://ghproxy.q114.top/https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/compose.single.yaml -o compose.single.yaml
 sudo docker compose -f compose.single.yaml up -d
 ```
 
