@@ -1,0 +1,53 @@
+# jdn 节点 —— docker compose 部署（可选路径）
+#
+#   首次：sudo ./build.sh            # 先构建镜像
+#         docker compose up -d
+#
+#   出口方式：host 网络 + 容器内可选自建 macvlan 子接口 mv0（见 entrypoint.sh）
+#   控制面：jdn 看门狗启动 openvpn，只装配置里的控制网段路由；
+#   业务面：转发与浏览器走节点默认路由，不走 VPN。
+#   本地配置页只用于本机接入：设备码、公钥与密文配置填写，不依赖中心登录态。
+
+services:
+  jdn-node:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BASE: ${BASE:-alpine:3.20}
+    image: jdn-node:2.1.0
+    container_name: jdn-node
+    restart: unless-stopped
+
+    # host 网络 + privileged：可选建 macvlan 子接口并写 IPv6 sysctl
+    network_mode: host
+    privileged: true
+
+    environment:
+      JDN_DATA: /data
+      JDN_ADDR: ":8088"
+      JDN_IFACE: mv0
+      TZ: Asia/Shanghai
+
+      # 可选业务出口接口 mv0
+      PARENT_IFACE: ${PARENT_IFACE:-}
+      MV_IP: ${MV_IP:-}
+      MV_GATEWAY: ${MV_GATEWAY:-}
+      MV_PREFIX: ${MV_PREFIX:-24}
+
+      # 组件可执行文件（留空则依次读配置/默认值）
+      JDN_BROWSER_BIN: ${JDN_BROWSER_BIN:-chromium}
+      JDN_OPENVPN_BIN: ${JDN_OPENVPN_BIN:-openvpn}
+
+    volumes:
+      - jdn-data:/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  jdn-data:

@@ -1,0 +1,19 @@
+# 构建上下文只保留分发包内容：bin/ 与部署文件。
+# 数据目录、日志、密钥和凭据永不进入 Docker build context。
+**/.git
+**/logs
+**/*.sensitive
+**/identity.json
+**/config.json
+**/account.json
+**/*.db
+**/*.key
+**/*.pem
+
+# 仓库文档与校验文件不进镜像
+docs/
+README.md
+CHANGELOG.md
+VERSION
+SHA256SUMS.txt
+.gitignore
