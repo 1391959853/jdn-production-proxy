@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1.7
 # =============================================================================
 # jdn 节点容器（正式版仓库：节点文件 + 预编译二进制，无 Go 源码）
 #
@@ -9,6 +8,8 @@
 #
 #   二进制来自仓库内的 bin/jdn-linux-<arch>（由内部 node 源码构建，本机无需安装 Go）。
 #   TARGETARCH 由 BuildKit 按目标平台自动注入；build.sh 会显式传入，兼容非 BuildKit。
+#   不使用 "# syntax=docker/dockerfile:1.7"：部分镜像源（如 fnOS 的 docker.fnnas.com）
+#   无法拉取 docker/dockerfile 前端镜像（401），命令全用内置语法即可。
 #
 #   不含 Runner、脚本库、任务领取/执行或脚本目录。默认 alpine；
 #   build.sh 会探测本机已有镜像并用 --build-arg BASE=... 传入。
@@ -34,7 +35,8 @@ RUN if command -v apk >/dev/null 2>&1; then \
  && command -v chromium >/dev/null 2>&1 \
  && command -v openvpn >/dev/null 2>&1
 
-ARG TARGETARCH
+# BuildKit 自动注入目标架构；老式 builder 未传该参数时用默认值兜底（amd64）。
+ARG TARGETARCH=amd64
 COPY bin/jdn-linux-${TARGETARCH} /usr/local/bin/jdn
 COPY entrypoint.sh               /usr/local/bin/entrypoint.sh
 

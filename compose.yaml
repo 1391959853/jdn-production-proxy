@@ -1,7 +1,7 @@
 # jdn 节点 —— docker compose 部署（可选路径）
 #
-#   首次：sudo ./build.sh            # 先构建镜像
-#         docker compose up -d
+#   首次：sudo docker compose up -d --build   # 构建镜像并启动（需 BuildKit 注入 TARGETARCH）
+#         或先 sudo ./build.sh 再 docker compose up -d（build.sh 自动探测本机基础镜像/网卡/IP）
 #
 #   出口方式：host 网络 + 容器内可选自建 macvlan 子接口 mv0（见 entrypoint.sh）
 #   控制面：jdn 看门狗启动 openvpn，只装配置里的控制网段路由；

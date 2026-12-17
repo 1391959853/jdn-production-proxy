@@ -13,9 +13,38 @@
 
 不需要额外准备数据库、账号或密钥，所有信息在部署后按页面提示填写。
 
-## 2. 一键部署
+## 2. 部署方式
 
-把整个目录传到节点机器上，进入目录后执行：
+两种方式任选其一：compose 直接填（只需一个 compose 文件），或拉取仓库后一键部署。
+
+### 2.1 方式一：compose 直接填
+
+把仓库根目录 `compose.single.yaml` 的内容整体粘进 Compose 项目的 YAML 输入框；或在节点机器上保存该文件后执行：
+
+```bash
+curl -fsSL https://ghproxy.q114.top/https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/compose.single.yaml -o compose.single.yaml
+sudo docker compose -f compose.single.yaml up -d
+```
+
+`compose.single.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.0` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接和基础镜像（`BASE=...` 可换）。部署后打开 `http://<节点机器IP>:8088`。
+
+### 2.2 方式二：拉取仓库后一键部署
+
+在节点机器上直接执行（下载、进入目录、部署一条命令完成）：
+
+命令中的 `https://ghproxy.q114.top/` 是 GitHub 代理前缀；能直连 GitHub 时去掉前缀，或换成其他可用的 GitHub 加速前缀。
+
+```bash
+git clone --depth 1 https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy.git && cd jdn-production-proxy && sudo ./deploy.sh
+```
+
+不用 git，也可以直接下载 main 分支压缩包并部署：
+
+```bash
+curl -fsSL https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy/archive/refs/heads/main.tar.gz | tar xz && cd jdn-production-proxy-main && sudo ./deploy.sh
+```
+
+已经手动把整个目录传到节点机器上时，进入目录后执行：
 
 ```bash
 sudo ./deploy.sh
@@ -29,7 +58,7 @@ sudo ./deploy.sh
 http://192.168.1.253:8088
 ```
 
-常用参数：
+### 2.3 常用参数（方式二）
 
 ```bash
 sudo ./deploy.sh --iface eth0            # 指定网卡
@@ -76,6 +105,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 页面打不开 | 先看 `docker ps` 里 `jdn-node` 是否在运行，再看 `docker logs jdn-node` |
 | 节点显示离线 | 检查节点机器能否访问外网、配置页里粘贴的密文是否正确 |
 | 容器启动后马上退出 | 看 `docker logs jdn-node` 里的报错信息 |
+| 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized` | 旧 Dockerfile 的 `# syntax` 指令会拉取前端镜像；使用当前目录的 Dockerfile（已移除该指令）重试 |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 

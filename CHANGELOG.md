@@ -8,9 +8,11 @@
 - 不包含中心 API、WebUI、脚本库、Runner、节点 Go 源码、真实账号或任何凭据。
 - `Dockerfile` 改为直接 `COPY bin/jdn-linux-${TARGETARCH}`；`build.sh` 按 `uname -m` 自动选择架构并传入 `TARGETARCH`，无需本机 Go（`ARCH=linux-arm64` 可覆盖）。
 - `bin/SHA256SUMS.txt` 提供两个架构二进制的 SHA-256；`VERSION` 与二进制 `version` 输出均为 `2.1.0`。
-- `README.md` 精简为面向普通用户的一键部署说明（只保留部署步骤、常用命令与排障），技术细节移到 `docs/node-deployment.md`。
+- `README.md` 精简为面向普通用户的说明，适配两种部署方式：compose 直接填（`compose.single.yaml`）与拉取仓库后一键部署（克隆/压缩包 + `deploy.sh`）；下载命令带 GitHub 代理前缀，技术细节移到 `docs/node-deployment.md`。
 - 新增 `deploy.sh`：一键构建并部署（自动检查 Docker、非 root 自动 `sudo` 重新执行），参数原样转发给 `build.sh`。
 - `docs/node-deployment.md` 改写为面向普通用户的使用说明（准备 → 部署 → 接入 → 日常维护 → 排障 → 注意事项）。
+- `Dockerfile` 移除 `# syntax=docker/dockerfile:1.7`（fnOS 等镜像源拉取 `docker/dockerfile` 前端镜像会 401），`TARGETARCH` 增加 `amd64` 默认兜底（BuildKit 仍自动注入目标架构）。
+- 新增 `compose.single.yaml`：单文件 compose（`build.dockerfile_inline` + 构建时经 `JDN_REPO` 仓库链接下载 v2.1.0 发布包，默认前缀 `ghproxy.q114.top`），只需这一个文件即可 `docker compose up` 构建部署。
 
 ## 2.1.0（节点组件）— 历史基线
 
