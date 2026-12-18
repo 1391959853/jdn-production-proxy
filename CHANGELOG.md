@@ -1,5 +1,11 @@
 # 节点变更记录
 
+## 2.1.2 — 2026-12-18
+
+- Agent 请求签名升级：新增 `X-JDN-Nonce`，签名覆盖请求方法、路径、RawQuery、时间戳、nonce 与 body 哈希，服务端按规范化设备码与 nonce 防重放；中心 API 灰度期通过 `JDN_NODE_SIGNATURE_LEGACY=1` 兼容旧节点。
+- 转发代理新增目标白名单，默认仅允许换票与出口探针使用的 7 个 HTTPS 目标，其他目标返回 403；可用 `forward_allowlist` 或环境变量 `JDN_FORWARD_ALLOWLIST` 覆盖。
+- 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64` 并更新 `SHA256SUMS.txt`；`VERSION`、镜像标签与二进制 `version` 均为 `2.1.2`。
+
 ## 2.1.1 — 2026-12-17
 
 - 心跳上报连接延迟：节点测量每次心跳请求的往返耗时，随下一次心跳以 `latency_ms` 上报；用户端节点卡片由「最后心跳」改为显示「连接延迟」，节点详情仍保留最后心跳。

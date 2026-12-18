@@ -25,7 +25,7 @@
 sudo docker compose up -d
 ```
 
-`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.1` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
+`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.2` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
 
 ### 2.2 方式二：拉取仓库后一键部署
 
@@ -115,5 +115,6 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 
 - 节点容器需要 `--network host` 和 `--privileged`，这是节点正常工作的前提。
 - 节点只负责网络转发和浏览器，不保存你的京东账号 Cookie；Cookie 由中心管理。
+- 节点转发代理默认只允许换票与出口探针的 7 个 HTTPS 目标，其他目标返回 403；确需其他目标时可用环境变量 `JDN_FORWARD_ALLOWLIST`（逗号分隔 `host:port`）覆盖。
 - 节点数据卷 `jdn-data` 里保存的是本机设备身份和节点配置，请不要随意删除或外传。
 - 更多部署方式（如方式二一键部署）见项目根目录的 `README.md`。
