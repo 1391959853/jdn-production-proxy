@@ -1,5 +1,10 @@
 # 节点变更记录
 
+## 2.1.3 — 2026-12-19
+
+- 转发目标白名单支持域名后缀通配（`*.example.com:port` 匹配根域及其子域），默认白名单补齐京东业务域（`.jd.com`、`.jd.hk`、`.jdpay.com`、`.360buyimg.com`、`.360buy.com`、`.isvjcloud.com`、`.jdl.com`、`.3.cn` 的 80/443）与 `ip.3322.net:80`；原有换票/出口探测目标保留。Scripts 的登录校验、自动续期换票、直接 requests/JA4 与活动页请求均可经节点转发，不再需要从 Runner 直连。
+- 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64` 并更新 `SHA256SUMS.txt`；`VERSION`、镜像标签与二进制 `version` 均为 `2.1.3`。
+
 ## 2.1.2 — 2026-12-18
 
 - Agent 请求签名升级：新增 `X-JDN-Nonce`，签名覆盖请求方法、路径、RawQuery、时间戳、nonce 与 body 哈希，服务端按规范化设备码与 nonce 防重放；中心 API 灰度期通过 `JDN_NODE_SIGNATURE_LEGACY=1` 兼容旧节点。
