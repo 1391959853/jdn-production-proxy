@@ -21,7 +21,7 @@ if [ -z "$PARENT_IFACE" ] && command -v ip >/dev/null 2>&1; then
     | awk '/^default/ {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')
 fi
 
-IFACE=${MV_IFACE:-mv0}
+IFACE=${MV_IFACE:-${JDN_IFACE:-mv0}}
 if [ -n "$PARENT_IFACE" ] && [ -d "/sys/class/net/$PARENT_IFACE" ] && command -v ip >/dev/null 2>&1; then
   log "父网卡：$PARENT_IFACE"
   if ip link show "$IFACE" >/dev/null 2>&1; then

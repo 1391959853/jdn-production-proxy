@@ -1,5 +1,11 @@
 # 节点变更记录
 
+## 2.1.5 — 2026-12-19
+
+- 新增节点出口换 IP 能力：`POST /agent/egress/rotate`（节点 Agent Bearer 鉴权），切换 macvlan `mv0` 的 MAC（本地管理地址）触发 SLAAC 重新下发 IPv6；等待新的全局 IPv6 与 RA 默认网关（最长 20 秒），补 `metric 50` 默认路由并立即重测出口；失败自动回滚旧 MAC；进程内互斥与 30 秒冷却（409 busy / 429 cooldown / 503 unsupported）。只改 macvlan 子接口，不触碰宿主物理网卡。
+- `entrypoint.sh`：`MV_IFACE` 未设置时读取 `JDN_IFACE`，默认仍为 `mv0`；节点状态新增 `rotate{ready,iface,mac,last_at,last_error}`。
+- 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64` 并更新 `SHA256SUMS.txt`；`VERSION`、镜像标签与二进制 `version` 均为 `2.1.5`。
+
 ## 2.1.4 — 2026-12-19
 
 - 转发代理加固（API-060 BUG-08/22/23/24）：白名单命中后先解析目标域名并校验全部解析结果，拒绝回环、私有、链路本地（含 169.254.0.0/16 云元数据）、未指定与组播地址；拨号固定使用校验通过的 IP，CONNECT 与明文 HTTP 两条路径共用同一套校验，防止 DNS rebinding/SSRF。白名单按配置内容缓存，非法条目与裸域名（默认 443）在日志中告警；隧道转发记录读写错误，并新增单连接 2 GiB 流量与 1 小时时长上限（保留半关闭语义）。
