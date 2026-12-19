@@ -1,4 +1,4 @@
-# JDN 节点（正式版 v2.1.3）
+# JDN 节点（正式版 v2.1.4）
 
 这是 JDN 的节点部署包，已经带好可执行文件，**不需要装 Go、不需要编译**。
 
@@ -18,7 +18,7 @@
 #     sudo docker compose up -d
 #
 # 构建阶段若当前目录有 bin/ 与 entrypoint.sh 会直接使用（无需下载）；
-# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v2.1.3
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v2.1.4
 # 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；本机无需 Go。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
@@ -35,14 +35,14 @@ services:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-2.1.3}
+        JDN_VERSION: ${JDN_VERSION:-2.1.4}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=2.1.3
+        ARG JDN_VERSION=2.1.4
         ARG TARGETARCH=amd64
 
         LABEL org.opencontainers.image.title="jdn-node" \
@@ -107,7 +107,7 @@ services:
           CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:2.1.3
+    image: jdn-node:2.1.4
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped
@@ -149,7 +149,7 @@ volumes:
   jdn-data:
 ```
 
-`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/` 和 `entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v2.1.3` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。
+`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/` 和 `entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v2.1.4` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。
 
 转发代理默认只允许换票和出口探针使用的 7 个 HTTPS 目标（`api.m.jd.com:443`、`un.m.jd.com:443`、`plogin.m.jd.com:443`、`ipv4.icanhazip.com:443`、`ipv6.icanhazip.com:443`、`api.ipify.org:443`、`api6.ipify.org:443`），其他目标返回 403；确需其他目标时用环境变量 `JDN_FORWARD_ALLOWLIST`（逗号分隔 `host:port`）覆盖。
 

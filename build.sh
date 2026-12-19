@@ -33,8 +33,8 @@ if [ -z "$ARCH" ]; then
 fi
 NODE_BIN="bin/jdn-$ARCH"
 ARCH_NAME=${ARCH#linux-}
-# 版本号跟着包里的二进制走，避免「包是 2.1.3、镜像却打了 1.0.0」的漂移。
-TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 2.1.3)}
+# 版本号跟着包里的二进制走，避免「包是 2.1.4、镜像却打了 1.0.0」的漂移。
+TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 2.1.4)}
 NET=${NET:-jdnnet}
 NAME=${NAME:-jdn-node}
 VOLUME=${VOLUME:-jdn-data}

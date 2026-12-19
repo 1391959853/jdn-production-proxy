@@ -19,7 +19,7 @@ FROM ${BASE}
 
 LABEL org.opencontainers.image.title="jdn-node" \
       org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
-      org.opencontainers.image.version="2.1.3"
+      org.opencontainers.image.version="2.1.4"
 
 # iproute2：可选 mv0 出口网卡；ca-certificates/curl：健康检查与 HTTPS 心跳。
 # chromium：远程浏览器运行环境；openvpn：控制网段 VPN 客户端。
