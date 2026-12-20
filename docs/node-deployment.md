@@ -10,6 +10,7 @@
 | Docker | 已安装并能正常运行，部署时用 root 或 sudo |
 | 网络 | 节点机器能访问外网，并和你的电脑/手机在同一内网 |
 | 端口 | 节点使用 `8088`，供本机或内网浏览器打开配置页 |
+| 内存 | **至少 2 GB**（Chromium + OpenVPN + worker 同时运行） |
 
 不需要额外准备数据库、账号或密钥，所有信息在部署后按页面提示填写。
 
@@ -25,7 +26,7 @@
 sudo docker compose up -d
 ```
 
-`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v2.1.5` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
+`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v3.0.0` 发布包，取出 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>` 和 `entrypoint.sh` 打进镜像。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
 
 ### 2.2 方式二：拉取仓库后一键部署
 
@@ -94,6 +95,13 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 - **更新**：替换为新目录后重新执行 `sudo ./deploy.sh`，`jdn-data` 卷里的数据会保留。
 - **数据**：节点数据保存在 Docker 卷 `jdn-data`（容器内 `/data`），删除容器不影响数据。
 - **换出口 IPv6（2.1.5+）**：节点需以 `mv0`（macvlan）为业务出口并拿到 IPv6。脚本命中 403/火爆时，中心 Runner 会调用节点的 `POST /agent/egress/rotate`，节点切换 `mv0` 的 MAC 让路由器重新下发 IPv6，等待新地址（最长 20 秒）并立即重测出口；失败会自动回滚旧 MAC。接口用节点 Agent 凭据鉴权，进程内 30 秒冷却。查看 `/api/local/status` 的 `node.rotate`（`ready`/`iface`/`mac`/`last_error`）；`ready=false` 或返回 503 表示节点没走 `mv0` 出口，脚本会退回原节点重试。
+
+## 4.1 节点 3.0 基座
+
+- 容器 PID1 是稳定启动器 `jdn-boot`，不参与一键升级；实际业务进程是 `/data/bin/current/jdn serve`。
+- 首次部署 3.0 仍需手动执行一次 `sudo ./deploy.sh`（或 compose 重建）；之后升级只替换 worker，不重建镜像与容器，`/data` 身份、配置与浏览器登录态保留。
+- 版本目录 `/data/bin/versions/<version>-<sha12>/`，`current` / `previous` 原子切换；新版本连续 2 次启动失败自动回滚，运行期健康检查失败只重启当前版本。
+- `POST /agent/upgrade` 使用节点 Agent 凭据，只接受中心 `api_base_url` 同源的 `/api/node-upgrade/artifact/<version>/<arch>`；暂存后 worker 以退出码 `75` 退出，由 `jdn-boot` 切换并重启。3.0 基座暂未启用 Ed25519 清单签名。
 
 ## 5. 出问题怎么办
 

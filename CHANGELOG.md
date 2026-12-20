@@ -1,5 +1,14 @@
 # 节点变更记录
 
+## 3.0.0 — 2026-12-20
+
+- 节点 3.0 基座：新增稳定启动器 `jdn-boot`（容器 PID1，不参与一键升级）与可替换 worker `jdn`；镜像内含 `bin/jdn-linux-<arch>` 与 `bin/jdn-boot-linux-<arch>`。
+- 版本目录 `/data/bin/versions/<version>-<sha12>/`，`current` / `previous` 符号链接原子切换；启动健康只认 `/healthz` 的 `version` + `boot_id` + `ready=true`。新版本连续 2 次启动失败自动回滚并恢复 `/data` 身份与接入配置快照；运行期健康连续失败只重启当前版本。
+- worker 新增 `POST /agent/upgrade`（Agent Bearer）：只接受中心 `api_base_url` 同源的 `/api/node-upgrade/artifact/<version>/<arch>`，后台下载并校验 sha256、size 与 `jdn version`，写 `requests/<upgrade_id>.json` 后以退出码 `75` 退出，由 `jdn-boot` 切换并重启。
+- 心跳/登记新增 `arch`、`upgrade_supported`、`upgrade_reason`、`upgrade_state`；`/healthz` 增加 `version`/`boot_id`/`ready`；`/agent/status`、`/api/local/status` 增加版本与升级状态。
+- **最低内存要求：2 GB**（Chromium + OpenVPN + worker 同时运行）。
+- 首次部署 3.0 仍需手动重建容器一次；Ed25519 清单签名、中心 `node_upgrade_jobs`/drain/制品缓存尚未实现，节点侧字段已预留。
+
 ## 2.1.5 — 2026-12-19
 
 - 新增节点出口换 IP 能力：`POST /agent/egress/rotate`（节点 Agent Bearer 鉴权），切换 macvlan `mv0` 的 MAC（本地管理地址）触发 SLAAC 重新下发 IPv6；等待新的全局 IPv6 与 RA 默认网关（最长 20 秒），补 `metric 50` 默认路由并立即重测出口；失败自动回滚旧 MAC；进程内互斥与 30 秒冷却（409 busy / 429 cooldown / 503 unsupported）。只改 macvlan 子接口，不触碰宿主物理网卡。

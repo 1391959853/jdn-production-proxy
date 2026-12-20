@@ -1,8 +1,10 @@
-# JDN 节点（正式版 v2.1.5）
+# JDN 节点（正式版 v3.0.0）
 
 这是 JDN 的节点部署包，已经带好可执行文件，**不需要装 Go、不需要编译**。
 
 只需要一台装了 Docker 的 Linux 机器（amd64 或 arm64）。下面两种方式任选其一：
+
+> **最低资源要求：2 GB 内存**（Chromium + OpenVPN + worker 同时运行）。
 
 - **方式一：compose 直接填** —— 只需要 `compose.yaml`，构建时通过仓库链接自动下载二进制。
 - **方式二：拉取仓库后一键部署** —— 把整个仓库拉到节点机器，执行 `sudo ./deploy.sh`。
@@ -18,14 +20,15 @@
 #     sudo docker compose up -d
 #
 # 构建阶段若当前目录有 bin/ 与 entrypoint.sh 会直接使用（无需下载）；
-# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v2.1.5
-# 发布包，从包里取出 bin/jdn-linux-<arch> 与 entrypoint.sh 打进镜像；本机无需 Go。
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.0
+# 发布包，从包里取出 bin/jdn-linux-<arch>、bin/jdn-boot-linux-<arch> 与 entrypoint.sh 打进镜像；本机无需 Go。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
 # 出口方式、控制面/业务面分工与方式二（Dockerfile 本地构建）一致；可选出口参数同样用环境变量
 # PARENT_IFACE / MV_IP / MV_GATEWAY / MV_PREFIX 传入。
 # 需要自动探测网卡与空闲 IP 时，用“方式二”：拉取仓库后执行 sudo ./deploy.sh。
+# 资源要求：节点主机至少 2 GB 内存（Chromium + OpenVPN + worker 同时运行）。
 
 services:
   jdn-node:
@@ -35,14 +38,14 @@ services:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-2.1.5}
+        JDN_VERSION: ${JDN_VERSION:-3.0.0}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=2.1.5
+        ARG JDN_VERSION=3.0.0
         ARG TARGETARCH=amd64
 
         LABEL org.opencontainers.image.title="jdn-node" \
@@ -69,9 +72,10 @@ services:
         # 只粘贴 compose 文件时才从 JDN_REPO 下载发布包，失败会重试并回退 GitHub 直连。
         RUN --mount=type=bind,target=/ctx \
             set -eux; \
-            if [ -f "/ctx/bin/jdn-linux-$${TARGETARCH}" ] && [ -f /ctx/entrypoint.sh ]; then \
+            if [ -f "/ctx/bin/jdn-linux-$${TARGETARCH}" ] && [ -f "/ctx/bin/jdn-boot-linux-$${TARGETARCH}" ] && [ -f /ctx/entrypoint.sh ]; then \
               echo "使用构建上下文中的预编译二进制"; \
               cp "/ctx/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn; \
+              cp "/ctx/bin/jdn-boot-linux-$${TARGETARCH}" /usr/local/bin/jdn-boot; \
               cp /ctx/entrypoint.sh /usr/local/bin/entrypoint.sh; \
             else \
               echo "下载发布包 v$${JDN_VERSION} ..."; \
@@ -89,10 +93,11 @@ services:
               gzip -t /tmp/jdn-release.tar.gz; \
               tar xzf /tmp/jdn-release.tar.gz -C /tmp; \
               cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn; \
+              cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-boot-linux-$${TARGETARCH}" /usr/local/bin/jdn-boot; \
               cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/entrypoint.sh" /usr/local/bin/entrypoint.sh; \
               rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" /tmp/jdn-release.tar.gz; \
             fi; \
-            chmod 0755 /usr/local/bin/jdn /usr/local/bin/entrypoint.sh; \
+            chmod 0755 /usr/local/bin/jdn /usr/local/bin/jdn-boot /usr/local/bin/entrypoint.sh; \
             mkdir -p /data; \
             chmod 0700 /data
 
@@ -107,7 +112,7 @@ services:
           CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:2.1.5
+    image: jdn-node:3.0.0
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped
@@ -147,9 +152,10 @@ services:
 
 volumes:
   jdn-data:
+
 ```
 
-`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/` 和 `entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v2.1.5` 发布包，取出 `bin/jdn-linux-<arch>` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。
+`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/`、`entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v3.0.0` 发布包，取出 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。
 
 转发代理默认只允许换票和出口探针使用的 7 个 HTTPS 目标（`api.m.jd.com:443`、`un.m.jd.com:443`、`plogin.m.jd.com:443`、`ipv4.icanhazip.com:443`、`ipv6.icanhazip.com:443`、`api.ipify.org:443`、`api6.ipify.org:443`），其他目标返回 403；确需其他目标时用环境变量 `JDN_FORWARD_ALLOWLIST`（逗号分隔 `host:port`）覆盖。
 
@@ -202,6 +208,15 @@ http://192.168.1.253:8088
 - 节点数据保存在 Docker 卷 `jdn-data`（容器内 `/data`），`--down` 或重建镜像都不会丢。
 - 机器重启后容器会自动启动（`--restart unless-stopped`）。
 - 方式一在仓库目录执行 `sudo docker compose up -d` 即可（`compose.yaml` 已写 `pull_policy: build`）；方式二用 `sudo ./deploy.sh` 自动探测网卡和空闲 IP。不指定 `MV_IP` 时 mv0 只有 IPv6，配置页用宿主 IP 访问。
+
+## 节点 3.0 基座
+
+- 容器 PID1 是稳定启动器 `jdn-boot`，不参与一键升级；实际业务进程是从 `/data/bin/current/jdn` 启动的 worker。
+- 首次部署 3.0 仍需手动构建/重建容器一次；之后升级只替换 worker，不重建镜像、不重建容器、不丢 `/data` 身份与配置。
+- 版本目录 `/data/bin/versions/<version>-<sha12>/`，`current` / `previous` 符号链接原子切换；新版本连续 2 次启动失败自动回滚，运行期健康失败只重启当前版本。
+- 升级状态在 `/data/upgrade/state.json`；worker 的 `POST /agent/upgrade` 校验中心同源下载地址、sha256、size 与版本后暂存，并以退出码 `75` 交给 `jdn-boot` 切换。
+- 节点只从中心 `api_base_url` 同源的 `/api/node-upgrade/artifact/<version>/<arch>` 下载；3.0 基座暂未启用 Ed25519 清单签名（字段已预留）。
+- 心跳/登记新增 `arch`、`upgrade_supported`、`upgrade_reason`、`upgrade_state`；`/healthz` 增加 `version` / `boot_id` / `ready`。
 
 ## 出问题先看这里
 

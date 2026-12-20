@@ -6,8 +6,9 @@
 # 控制面流量走 OpenVPN（jdn 内部启动，route-nopull + 仅控制网段路由）；
 # 转发/浏览器等业务流量走节点默认路由（物理网卡或 mv0）。
 #
-# 本脚本只准备可选的 mv0 出口，然后 exec jdn serve。
-# 浏览器、转发、OpenVPN 三个组件均由 jdn 看门狗拉起与重启，不在这里后台启动。
+# 本脚本只准备可选的 mv0 出口，然后 exec jdn-boot（3.0 稳定启动器）。
+# jdn-boot 拉起可替换的 jdn serve worker；旧镜像没有 jdn-boot 时回退到 jdn serve。
+# 浏览器、转发、OpenVPN 三个组件均由 worker 看门狗拉起与重启，不在这里后台启动。
 # =============================================================================
 set -eu
 
@@ -85,4 +86,7 @@ if [ -n "$IFACE" ]; then
   fi
 fi
 
+if [ -x /usr/local/bin/jdn-boot ]; then
+  exec /usr/local/bin/jdn-boot
+fi
 exec /usr/local/bin/jdn serve

@@ -32,9 +32,10 @@ if [ -z "$ARCH" ]; then
   esac
 fi
 NODE_BIN="bin/jdn-$ARCH"
+BOOT_BIN="bin/jdn-boot-$ARCH"
 ARCH_NAME=${ARCH#linux-}
-# 版本号跟着包里的二进制走，避免「包是 2.1.5、镜像却打了 1.0.0」的漂移。
-TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 2.1.5)}
+# 版本号跟着包里的二进制走，避免「包是 3.0.0、镜像却打了 1.0.0」的漂移。
+TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 3.0.0)}
 NET=${NET:-jdnnet}
 NAME=${NAME:-jdn-node}
 VOLUME=${VOLUME:-jdn-data}
@@ -67,7 +68,16 @@ done
 command -v docker >/dev/null 2>&1 || die "没装 docker"
 docker info >/dev/null 2>&1 || die "docker 不可用（当前用户没权限？加 sudo）"
 [ -f "$NODE_BIN" ] || die "缺少 $NODE_BIN（仓库应包含 bin/jdn-linux-amd64 与 bin/jdn-linux-arm64）"
+[ -f "$BOOT_BIN" ] || die "缺少 $BOOT_BIN（3.0 仓库应包含 bin/jdn-boot-linux-amd64 与 bin/jdn-boot-linux-arm64）"
 [ -f entrypoint.sh ] && [ -f Dockerfile ] || die "构建上下文缺少 entrypoint.sh 或 Dockerfile"
+
+# 节点 3.0 最低内存要求：2 GB（Chromium + OpenVPN + worker）。
+if [ -r /proc/meminfo ]; then
+  MEM_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)
+  if [ -n "$MEM_KB" ] && [ "$MEM_KB" -lt 2097152 ]; then
+    warn "检测到主机内存约 $((MEM_KB / 1024)) MB，低于节点 3.0 最低要求 2048 MB；运行可能不稳定"
+  fi
+fi
 
 # ---------------------------------------------------------------- 停
 if [ "$DO_DOWN" = "1" ]; then
@@ -146,7 +156,7 @@ fi
 ok "基础镜像：$BASE"
 
 # ---------------------------------------------------------------- 构建
-log "构建镜像 $IMAGE:$TAG（二进制 $NODE_BIN，不联网、不编译源码）"
+log "构建镜像 $IMAGE:$TAG（二进制 $NODE_BIN + $BOOT_BIN，不联网、不编译源码）"
 docker build \
   --build-arg BASE="$BASE" \
   --build-arg APK_MIRROR="$APK_MIRROR" \
