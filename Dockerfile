@@ -8,7 +8,7 @@
 #     openvpn   由 jdn worker 看门狗拉起，只安装配置里的控制网段路由
 #
 #   二进制来自仓库内的 bin/jdn-linux-<arch>（由内部 node 源码构建，本机无需安装 Go）。
-#   TARGETARCH 由 BuildKit 按目标平台自动注入；build.sh 会显式传入，兼容非 BuildKit。
+#   镜像同时内置 amd64/arm64 两套 jdn 与 jdn-boot，容器启动时由 jdn-arch 按 uname -m 自动选择。
 #   不使用 "# syntax=docker/dockerfile:1.7"：部分镜像源（如 fnOS 的 docker.fnnas.com）
 #   无法拉取 docker/dockerfile 前端镜像（401），命令全用内置语法即可。
 #
@@ -20,7 +20,7 @@ FROM ${BASE}
 
 LABEL org.opencontainers.image.title="jdn-node" \
       org.opencontainers.image.description="节点 3.0 基座：稳定启动器 + 可替换 worker（无 Runner/脚本库）" \
-      org.opencontainers.image.version="3.0.0"
+      org.opencontainers.image.version="3.0.1"
 
 # iproute2：可选 mv0 出口网卡；ca-certificates/curl：健康检查与 HTTPS 心跳。
 # chromium：远程浏览器运行环境；openvpn：控制网段 VPN 客户端。
@@ -42,13 +42,18 @@ RUN if command -v apk >/dev/null 2>&1; then \
  && command -v chromium >/dev/null 2>&1 \
  && command -v openvpn >/dev/null 2>&1
 
-# BuildKit 自动注入目标架构；老式 builder 未传该参数时用默认值兜底（amd64）。
-ARG TARGETARCH=amd64
-COPY bin/jdn-linux-${TARGETARCH} /usr/local/bin/jdn
-COPY bin/jdn-boot-linux-${TARGETARCH} /usr/local/bin/jdn-boot
-COPY entrypoint.sh               /usr/local/bin/entrypoint.sh
+COPY bin/jdn-linux-amd64      /opt/jdn/amd64/jdn
+COPY bin/jdn-boot-linux-amd64 /opt/jdn/amd64/jdn-boot
+COPY bin/jdn-linux-arm64      /opt/jdn/arm64/jdn
+COPY bin/jdn-boot-linux-arm64 /opt/jdn/arm64/jdn-boot
+COPY arch-exec.sh             /usr/local/bin/jdn-arch
+COPY entrypoint.sh            /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/jdn /usr/local/bin/jdn-boot /usr/local/bin/entrypoint.sh \
+RUN chmod 0755 /opt/jdn/amd64/jdn /opt/jdn/amd64/jdn-boot \
+      /opt/jdn/arm64/jdn /opt/jdn/arm64/jdn-boot \
+      /usr/local/bin/jdn-arch /usr/local/bin/entrypoint.sh \
+ && ln -sf jdn-arch /usr/local/bin/jdn \
+ && ln -sf jdn-arch /usr/local/bin/jdn-boot \
  && mkdir -p /data \
  && chmod 0700 /data
 

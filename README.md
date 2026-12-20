@@ -1,4 +1,4 @@
-# JDN 节点（正式版 v3.0.0）
+# JDN 节点（正式版 v3.0.1）
 
 这是 JDN 的节点部署包，已经带好可执行文件，**不需要装 Go、不需要编译**。
 
@@ -19,9 +19,10 @@
 #   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.yaml 后：
 #     sudo docker compose up -d
 #
-# 构建阶段若当前目录有 bin/ 与 entrypoint.sh 会直接使用（无需下载）；
-# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.0
-# 发布包，从包里取出 bin/jdn-linux-<arch>、bin/jdn-boot-linux-<arch> 与 entrypoint.sh 打进镜像；本机无需 Go。
+# 构建阶段若当前目录有 bin/、arch-exec.sh 与 entrypoint.sh 会直接使用（无需下载）；
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.1
+# 发布包，从包里取出 amd64/arm64 两套 jdn/jdn-boot、arch-exec.sh 与 entrypoint.sh 打进镜像；
+# 本机无需 Go。容器启动时由 jdn-arch 按 uname -m 自动选架构，不依赖 TARGETARCH。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
@@ -38,15 +39,14 @@ services:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-3.0.0}
+        JDN_VERSION: ${JDN_VERSION:-3.0.1}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=3.0.0
-        ARG TARGETARCH=amd64
+        ARG JDN_VERSION=3.0.1
 
         LABEL org.opencontainers.image.title="jdn-node" \
               org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
@@ -68,15 +68,18 @@ services:
          && command -v chromium >/dev/null 2>&1 \
          && command -v openvpn >/dev/null 2>&1
 
-        # 优先使用构建上下文里的 bin/ 与 entrypoint.sh（仓库目录直接构建时无需下载）；
-        # 只粘贴 compose 文件时才从 JDN_REPO 下载发布包，失败会重试并回退 GitHub 直连。
+        # 镜像同时内置 amd64/arm64 两套程序；启动时由 jdn-arch 按 uname -m 选择，
+        # 不依赖 BuildKit 的 TARGETARCH，避免旧 builder 在 arm64 上误装 amd64 二进制。
+        # 优先使用构建上下文里的文件；只粘贴 compose 文件时才下载发布包，
+        # 下载失败会重试并回退 GitHub 直连。
         RUN --mount=type=bind,target=/ctx \
             set -eux; \
-            if [ -f "/ctx/bin/jdn-linux-$${TARGETARCH}" ] && [ -f "/ctx/bin/jdn-boot-linux-$${TARGETARCH}" ] && [ -f /ctx/entrypoint.sh ]; then \
+            mkdir -p /opt/jdn/amd64 /opt/jdn/arm64 /usr/local/bin; \
+            if [ -f /ctx/bin/jdn-linux-amd64 ] && [ -f /ctx/bin/jdn-linux-arm64 ] \
+               && [ -f /ctx/bin/jdn-boot-linux-amd64 ] && [ -f /ctx/bin/jdn-boot-linux-arm64 ] \
+               && [ -f /ctx/arch-exec.sh ] && [ -f /ctx/entrypoint.sh ]; then \
               echo "使用构建上下文中的预编译二进制"; \
-              cp "/ctx/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn; \
-              cp "/ctx/bin/jdn-boot-linux-$${TARGETARCH}" /usr/local/bin/jdn-boot; \
-              cp /ctx/entrypoint.sh /usr/local/bin/entrypoint.sh; \
+              src=/ctx; \
             else \
               echo "下载发布包 v$${JDN_VERSION} ..."; \
               rm -f /tmp/jdn-release.tar.gz; \
@@ -92,12 +95,20 @@ services:
               fi; \
               gzip -t /tmp/jdn-release.tar.gz; \
               tar xzf /tmp/jdn-release.tar.gz -C /tmp; \
-              cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-linux-$${TARGETARCH}" /usr/local/bin/jdn; \
-              cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/bin/jdn-boot-linux-$${TARGETARCH}" /usr/local/bin/jdn-boot; \
-              cp "/tmp/jdn-production-proxy-$${JDN_VERSION}/entrypoint.sh" /usr/local/bin/entrypoint.sh; \
-              rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" /tmp/jdn-release.tar.gz; \
+              src="/tmp/jdn-production-proxy-$${JDN_VERSION}"; \
             fi; \
-            chmod 0755 /usr/local/bin/jdn /usr/local/bin/jdn-boot /usr/local/bin/entrypoint.sh; \
+            cp "$${src}/bin/jdn-linux-amd64" /opt/jdn/amd64/jdn; \
+            cp "$${src}/bin/jdn-boot-linux-amd64" /opt/jdn/amd64/jdn-boot; \
+            cp "$${src}/bin/jdn-linux-arm64" /opt/jdn/arm64/jdn; \
+            cp "$${src}/bin/jdn-boot-linux-arm64" /opt/jdn/arm64/jdn-boot; \
+            cp "$${src}/arch-exec.sh" /usr/local/bin/jdn-arch; \
+            cp "$${src}/entrypoint.sh" /usr/local/bin/entrypoint.sh; \
+            chmod 0755 /opt/jdn/amd64/jdn /opt/jdn/amd64/jdn-boot \
+              /opt/jdn/arm64/jdn /opt/jdn/arm64/jdn-boot \
+              /usr/local/bin/jdn-arch /usr/local/bin/entrypoint.sh; \
+            ln -sf jdn-arch /usr/local/bin/jdn; \
+            ln -sf jdn-arch /usr/local/bin/jdn-boot; \
+            rm -rf "/tmp/jdn-production-proxy-$${JDN_VERSION}" /tmp/jdn-release.tar.gz; \
             mkdir -p /data; \
             chmod 0700 /data
 
@@ -112,7 +123,7 @@ services:
           CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:3.0.0
+    image: jdn-node:3.0.1
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped
@@ -152,10 +163,9 @@ services:
 
 volumes:
   jdn-data:
-
 ```
 
-`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/`、`entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v3.0.0` 发布包，取出 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。
+`compose.yaml` 内联了 Dockerfile。构建目录里有 `bin/`、`arch-exec.sh`、`entrypoint.sh` 时直接使用本地文件；只有单独粘贴 compose 代码时才经 `ghproxy.q114.top` 下载 `v3.0.1` 发布包，取出 amd64/arm64 两套 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>`、`arch-exec.sh` 和 `entrypoint.sh` 打进镜像（仓库地址可用 `JDN_REPO` 覆盖，下载带重试并会回退 GitHub 直连）。镜像启动时由 `jdn-arch` 按 `uname -m` 自动选择架构，不依赖 `TARGETARCH`，arm64 机器不会误装 amd64 二进制。
 
 转发代理默认只允许换票和出口探针使用的 7 个 HTTPS 目标（`api.m.jd.com:443`、`un.m.jd.com:443`、`plogin.m.jd.com:443`、`ipv4.icanhazip.com:443`、`ipv6.icanhazip.com:443`、`api.ipify.org:443`、`api6.ipify.org:443`），其他目标返回 403；确需其他目标时用环境变量 `JDN_FORWARD_ALLOWLIST`（逗号分隔 `host:port`）覆盖。
 
@@ -232,6 +242,6 @@ curl -fsS http://127.0.0.1:8088/healthz   # 本地健康检查
 - 构建时报 `docker/dockerfile:1.7 ... 401 Unauthorized`：旧 Dockerfile 的 `# syntax` 指令要拉取前端镜像，用当前目录的 Dockerfile（已去掉该指令）重试。
 - 拉取基础镜像报 `401 Unauthorized`、IPv6 `connection reset by peer`：默认基础镜像已改为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像。
 - 构建长时间停在 `apk add ... chromium`：chromium 包很大，已默认切到华为云镜像并保留 apk 输出；仍慢时用 `APK_MIRROR=<Alpine 镜像域名>` 换源（方式一在 Compose 项目环境变量里加，方式二执行 `APK_MIRROR=... sudo -E ./deploy.sh`）。
-- 构建停在第 7 步或提示下载发布包失败：构建目录里有 `bin/` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`。可设置 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源，下载已带重试和 GitHub 直连回退。
+- 构建停在第 7 步或提示下载发布包失败：构建目录里有 `bin/`、`arch-exec.sh` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`。可设置 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源，下载已带重试和 GitHub 直连回退。
 
 更完整的使用说明见 [`docs/node-deployment.md`](docs/node-deployment.md)，普通部署只看本页也够。

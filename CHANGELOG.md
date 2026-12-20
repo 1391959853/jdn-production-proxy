@@ -1,5 +1,10 @@
 # 节点变更记录
 
+## 3.0.1 — 2026-12-20
+
+- 节点部署包支持 amd64/arm64 自动识别：镜像同时携带两种架构的 `jdn` 与 `jdn-boot`，容器入口 `jdn-arch` 按 `uname -m` 选择，不再依赖 BuildKit 注入的 `TARGETARCH`；compose 仍只需粘贴运行。
+- 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64`、`bin/jdn-boot-linux-amd64`、`bin/jdn-boot-linux-arm64` 并更新 `SHA256SUMS.txt`；`VERSION`、镜像标签与二进制 `version` 均为 `3.0.1`。
+
 ## 3.0.0 — 2026-12-20
 
 - 节点 3.0 基座：新增稳定启动器 `jdn-boot`（容器 PID1，不参与一键升级）与可替换 worker `jdn`；镜像内含 `bin/jdn-linux-<arch>` 与 `bin/jdn-boot-linux-<arch>`。

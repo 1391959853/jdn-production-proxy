@@ -7,7 +7,6 @@
 #   sudo ./build.sh --down       停掉并移除容器（保留 /data 卷）
 #   sudo ./build.sh --ip 192.168.1.253   指定容器 IP（跳过自动挑选）
 #   sudo ./build.sh --iface eth0         指定桥接的物理网卡
-#   ARCH=linux-arm64 sudo -E ./build.sh  手工指定二进制架构（默认按 uname -m 自动挑）
 #
 # 为什么要 sudo：容器用 host 网络 + privileged，需要在容器内建 macvlan 子接口。
 #
@@ -22,7 +21,8 @@ set -eu
 cd "$(dirname "$0")"
 
 IMAGE=${IMAGE:-jdn-node}
-# 架构：默认按本机 uname -m 选择仓库内的预编译二进制，可用 ARCH=linux-arm64 覆盖。
+# 架构：镜像同时包含 amd64/arm64 两套二进制，运行期由 jdn-arch 自动选择；
+# 这里按本机架构取版本号，ARCH 只影响版本号来源。
 ARCH=${ARCH:-}
 if [ -z "$ARCH" ]; then
   case "$(uname -m)" in
@@ -32,10 +32,8 @@ if [ -z "$ARCH" ]; then
   esac
 fi
 NODE_BIN="bin/jdn-$ARCH"
-BOOT_BIN="bin/jdn-boot-$ARCH"
-ARCH_NAME=${ARCH#linux-}
-# 版本号跟着包里的二进制走，避免「包是 3.0.0、镜像却打了 1.0.0」的漂移。
-TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 3.0.0)}
+# 版本号跟着包里的二进制走，避免「包是 3.0.1、镜像却打了 1.0.0」的漂移。
+TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 3.0.1)}
 NET=${NET:-jdnnet}
 NAME=${NAME:-jdn-node}
 VOLUME=${VOLUME:-jdn-data}
@@ -67,9 +65,10 @@ done
 # ---------------------------------------------------------------- 前置检查
 command -v docker >/dev/null 2>&1 || die "没装 docker"
 docker info >/dev/null 2>&1 || die "docker 不可用（当前用户没权限？加 sudo）"
-[ -f "$NODE_BIN" ] || die "缺少 $NODE_BIN（仓库应包含 bin/jdn-linux-amd64 与 bin/jdn-linux-arm64）"
-[ -f "$BOOT_BIN" ] || die "缺少 $BOOT_BIN（3.0 仓库应包含 bin/jdn-boot-linux-amd64 与 bin/jdn-boot-linux-arm64）"
-[ -f entrypoint.sh ] && [ -f Dockerfile ] || die "构建上下文缺少 entrypoint.sh 或 Dockerfile"
+for bin in bin/jdn-linux-amd64 bin/jdn-boot-linux-amd64 bin/jdn-linux-arm64 bin/jdn-boot-linux-arm64; do
+  [ -f "$bin" ] || die "缺少 $bin（仓库应同时包含 amd64 与 arm64 两套二进制）"
+done
+[ -f arch-exec.sh ] && [ -f entrypoint.sh ] && [ -f Dockerfile ] || die "构建上下文缺少 arch-exec.sh、entrypoint.sh 或 Dockerfile"
 
 # 节点 3.0 最低内存要求：2 GB（Chromium + OpenVPN + worker）。
 if [ -r /proc/meminfo ]; then
@@ -156,14 +155,13 @@ fi
 ok "基础镜像：$BASE"
 
 # ---------------------------------------------------------------- 构建
-log "构建镜像 $IMAGE:$TAG（二进制 $NODE_BIN + $BOOT_BIN，不联网、不编译源码）"
+log "构建镜像 $IMAGE:$TAG（镜像内含 amd64/arm64 两套二进制，不联网、不编译源码）"
 docker build \
   --build-arg BASE="$BASE" \
   --build-arg APK_MIRROR="$APK_MIRROR" \
-  --build-arg TARGETARCH="$ARCH_NAME" \
   -t "$IMAGE:$TAG" \
   --label "jdn.version=$TAG" \
-  --label "jdn.arch=$ARCH_NAME" \
+  --label "jdn.arch=multi" \
   . || die "构建失败"
 ok "镜像已构建"
 
