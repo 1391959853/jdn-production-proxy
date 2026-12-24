@@ -16,4 +16,4 @@ config.json
 .DS_Store
 Thumbs.db
 
-# 注意：bin/jdn-linux-amd64 与 bin/jdn-linux-arm64 是正式版发布件，必须保留
+# 注意：bin/jdn-linux-{amd64,arm64,armv7} 与对应 jdn-boot 是正式版发布件，必须保留

@@ -4,9 +4,10 @@
 #     sudo docker compose up -d
 #
 # 构建阶段若当前目录有 bin/、arch-exec.sh 与 entrypoint.sh 会直接使用（无需下载）；
-# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.1
-# 发布包，从包里取出 amd64/arm64 两套 jdn/jdn-boot、arch-exec.sh 与 entrypoint.sh 打进镜像；
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.2
+# 发布包，从包里取出 amd64/arm64/armv7 三套 jdn/jdn-boot、arch-exec.sh 与 entrypoint.sh 打进镜像；
 # 本机无需 Go。容器启动时由 jdn-arch 按 uname -m 自动选架构，不依赖 TARGETARCH。
+# armv7 为 32 位 ARM（GOARM=7，armv7l / armv8l 适用），ARMv6 及以下不支持。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
@@ -23,14 +24,14 @@ services:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-3.0.1}
+        JDN_VERSION: ${JDN_VERSION:-3.0.2}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=3.0.1
+        ARG JDN_VERSION=3.0.2
 
         LABEL org.opencontainers.image.title="jdn-node" \
               org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
@@ -52,15 +53,17 @@ services:
          && command -v chromium >/dev/null 2>&1 \
          && command -v openvpn >/dev/null 2>&1
 
-        # 镜像同时内置 amd64/arm64 两套程序；启动时由 jdn-arch 按 uname -m 选择，
+        # 镜像同时内置 amd64/arm64/armv7 三套程序；启动时由 jdn-arch 按 uname -m 选择，
         # 不依赖 BuildKit 的 TARGETARCH，避免旧 builder 在 arm64 上误装 amd64 二进制。
         # 优先使用构建上下文里的文件；只粘贴 compose 文件时才下载发布包，
         # 下载失败会重试并回退 GitHub 直连。
         RUN --mount=type=bind,target=/ctx \
             set -eux; \
-            mkdir -p /opt/jdn/amd64 /opt/jdn/arm64 /usr/local/bin; \
+            mkdir -p /opt/jdn/amd64 /opt/jdn/arm64 /opt/jdn/armv7 /usr/local/bin; \
             if [ -f /ctx/bin/jdn-linux-amd64 ] && [ -f /ctx/bin/jdn-linux-arm64 ] \
+               && [ -f /ctx/bin/jdn-linux-armv7 ] \
                && [ -f /ctx/bin/jdn-boot-linux-amd64 ] && [ -f /ctx/bin/jdn-boot-linux-arm64 ] \
+               && [ -f /ctx/bin/jdn-boot-linux-armv7 ] \
                && [ -f /ctx/arch-exec.sh ] && [ -f /ctx/entrypoint.sh ]; then \
               echo "使用构建上下文中的预编译二进制"; \
               src=/ctx; \
@@ -85,10 +88,13 @@ services:
             cp "$${src}/bin/jdn-boot-linux-amd64" /opt/jdn/amd64/jdn-boot; \
             cp "$${src}/bin/jdn-linux-arm64" /opt/jdn/arm64/jdn; \
             cp "$${src}/bin/jdn-boot-linux-arm64" /opt/jdn/arm64/jdn-boot; \
+            cp "$${src}/bin/jdn-linux-armv7" /opt/jdn/armv7/jdn; \
+            cp "$${src}/bin/jdn-boot-linux-armv7" /opt/jdn/armv7/jdn-boot; \
             cp "$${src}/arch-exec.sh" /usr/local/bin/jdn-arch; \
             cp "$${src}/entrypoint.sh" /usr/local/bin/entrypoint.sh; \
             chmod 0755 /opt/jdn/amd64/jdn /opt/jdn/amd64/jdn-boot \
               /opt/jdn/arm64/jdn /opt/jdn/arm64/jdn-boot \
+              /opt/jdn/armv7/jdn /opt/jdn/armv7/jdn-boot \
               /usr/local/bin/jdn-arch /usr/local/bin/entrypoint.sh; \
             ln -sf jdn-arch /usr/local/bin/jdn; \
             ln -sf jdn-arch /usr/local/bin/jdn-boot; \
@@ -107,7 +113,7 @@ services:
           CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:3.0.1
+    image: jdn-node:3.0.2
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped

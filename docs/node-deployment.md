@@ -6,13 +6,24 @@
 
 | 项目 | 要求 |
 |---|---|
-| 系统 | Linux（amd64 或 arm64） |
+| 系统 | Linux（amd64、arm64 或 armv7；ARMv6 及以下不支持） |
 | Docker | 已安装并能正常运行，部署时用 root 或 sudo |
 | 网络 | 节点机器能访问外网，并和你的电脑/手机在同一内网 |
 | 端口 | 节点使用 `8088`，供本机或内网浏览器打开配置页 |
 | 内存 | **至少 2 GB**（Chromium + OpenVPN + worker 同时运行） |
 
 不需要额外准备数据库、账号或密钥，所有信息在部署后按页面提示填写。
+
+支持的 CPU 架构：
+
+| `uname -m` | 使用制品 |
+|---|---|
+| `x86_64` | `bin/jdn-linux-amd64` |
+| `aarch64` | `bin/jdn-linux-arm64` |
+| `armv7l` / `armv7hf` / `armv8l` / `arm` | `bin/jdn-linux-armv7`（GOARM=7） |
+| `armv6l` / `armv5*` / `armv4*` | 不支持，启动前明确报错 |
+
+32 位 ARM 机器可在部署前先执行 `./build.sh --print-arch`，输出 `armv7` 表示受支持。
 
 ## 2. 部署方式
 
@@ -26,7 +37,7 @@
 sudo docker compose up -d
 ```
 
-`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v3.0.1` 发布包，取出 amd64/arm64 两套 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>`、`arch-exec.sh` 和 `entrypoint.sh` 打进镜像。镜像同时含两套二进制，容器启动时由 `jdn-arch` 按 `uname -m` 自动选择，不依赖 `TARGETARCH`。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/`、`arch-exec.sh` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
+`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v3.0.2` 发布包，取出 amd64/arm64/armv7 三套 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>`、`arch-exec.sh` 和 `entrypoint.sh` 打进镜像。镜像同时含三套二进制，容器启动时由 `jdn-arch` 按 `uname -m` 自动选择，不依赖 `TARGETARCH`。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/`、`arch-exec.sh` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
 
 ### 2.2 方式二：拉取仓库后一键部署
 
@@ -110,6 +121,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 提示 `没装 docker` 或 `docker 不可用` | 安装并启动 Docker，命令前加 `sudo` |
 | 自动选 IP 失败 | 加 `--ip <一个空闲地址>` 手动指定 |
 | 提示找不到网卡 | 加 `--iface <网卡名>`，网卡名用 `ip link` 查看 |
+| 32 位 ARM 机器提示架构不支持 | 先执行 `./build.sh --print-arch`；只有 `armv7` 可用，`armv6l` 及以下需换 ARMv7+ 设备或 64 位系统 |
 | 页面打不开 | 先看 `docker ps` 里 `jdn-node` 是否在运行，再看 `docker logs jdn-node` |
 | 节点显示离线 | 检查节点机器能否访问外网、配置页里粘贴的密文是否正确 |
 | 容器启动后马上退出 | 看 `docker logs jdn-node` 里的报错信息 |

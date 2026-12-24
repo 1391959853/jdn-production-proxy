@@ -7,6 +7,7 @@
 #   sudo ./build.sh --down       停掉并移除容器（保留 /data 卷）
 #   sudo ./build.sh --ip 192.168.1.253   指定容器 IP（跳过自动挑选）
 #   sudo ./build.sh --iface eth0         指定桥接的物理网卡
+#   ./build.sh --print-arch             只打印本机对应的制品架构（armv7 上机前的自检）
 #
 # 为什么要 sudo：容器用 host 网络 + privileged，需要在容器内建 macvlan 子接口。
 #
@@ -21,19 +22,9 @@ set -eu
 cd "$(dirname "$0")"
 
 IMAGE=${IMAGE:-jdn-node}
-# 架构：镜像同时包含 amd64/arm64 两套二进制，运行期由 jdn-arch 自动选择；
-# 这里按本机架构取版本号，ARCH 只影响版本号来源。
-ARCH=${ARCH:-}
-if [ -z "$ARCH" ]; then
-  case "$(uname -m)" in
-    x86_64|amd64)  ARCH=linux-amd64 ;;
-    aarch64|arm64) ARCH=linux-arm64 ;;
-    *) printf '\033[31m✗\033[0m 未知 CPU 架构 %s；请用 ARCH=linux-amd64 或 ARCH=linux-arm64 指定\n' "$(uname -m)" >&2; exit 1 ;;
-  esac
-fi
-NODE_BIN="bin/jdn-$ARCH"
-# 版本号跟着包里的二进制走，避免「包是 3.0.1、镜像却打了 1.0.0」的漂移。
-TAG=${TAG:-$("$NODE_BIN" version 2>/dev/null || echo 3.0.1)}
+# 镜像同时包含 amd64/arm64/armv7 三套二进制，运行期由 jdn-arch 自动选择；
+# 这里按本机架构取版本号，并核对三套制品的 ELF 类别与 e_machine。
+ARCHS="amd64 arm64 armv7"
 NET=${NET:-jdnnet}
 NAME=${NAME:-jdn-node}
 VOLUME=${VOLUME:-jdn-data}
@@ -49,6 +40,40 @@ ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*" >&2; }
 
+# host_arch <uname -m> → 规范架构 id；返回 2 表示低于 ARMv7，1 表示未知架构。
+host_arch() {
+  case "$1" in
+    x86_64|amd64|x64) echo amd64 ;;
+    aarch64|arm64) echo arm64 ;;
+    armv7l|armv7|armv7hf|armv8l|arm32v7|arm) echo armv7 ;;
+    armv6l|armv6|armv5*|armv4*) return 2 ;;
+    *) return 1 ;;
+  esac
+}
+
+# elf_expect <规范架构> → "ELF 类别 e_machine"（od 读到的两位小端十六进制）
+elf_expect() {
+  case "$1" in
+    amd64) echo "02 3e00" ;;   # ELF64 + EM_X86_64(0x3e)
+    arm64) echo "02 b700" ;;   # ELF64 + EM_AARCH64(0xb7)
+    armv7) echo "01 2800" ;;   # ELF32 + EM_ARM(0x28)，GOARCH=arm GOARM=7
+    *) return 1 ;;
+  esac
+}
+
+# 架构自检优先于 docker 检查：在没有 docker 的 armv7 板子上也能先确认支持。
+MACHINE=${JDN_UNAME:-$(uname -m)}
+if [ "${1:-}" = "--print-arch" ]; then
+  a=""; rc=0
+  a=$(host_arch "$MACHINE") || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 2 ]; then die "不支持的宿主机架构：$MACHINE（32 位 ARM 需要 ARMv7 及以上）"; fi
+    die "不支持的宿主机架构：$MACHINE（只支持 amd64/arm64/armv7）"
+  fi
+  echo "$a"
+  exit 0
+fi
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --run)    DO_RUN=1 ;;
@@ -56,7 +81,7 @@ while [ $# -gt 0 ]; do
     --ip)     shift; IP=${1:?--ip 需要参数} ;;
     --iface)  shift; IFACE=${1:?--iface 需要参数} ;;
     --base)   shift; BASE=${1:?--base 需要参数} ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR>1{ if ($0 ~ /^# ={5,}/) exit; if ($0 ~ /^#/) print }' "$0"; exit 0 ;;
     *) die "未知参数：$1" ;;
   esac
   shift
@@ -65,10 +90,36 @@ done
 # ---------------------------------------------------------------- 前置检查
 command -v docker >/dev/null 2>&1 || die "没装 docker"
 docker info >/dev/null 2>&1 || die "docker 不可用（当前用户没权限？加 sudo）"
-for bin in bin/jdn-linux-amd64 bin/jdn-boot-linux-amd64 bin/jdn-linux-arm64 bin/jdn-boot-linux-arm64; do
-  [ -f "$bin" ] || die "缺少 $bin（仓库应同时包含 amd64 与 arm64 两套二进制）"
+for arch in $ARCHS; do
+  for name in jdn-linux-$arch jdn-boot-linux-$arch; do
+    [ -x "bin/$name" ] || die "缺少 bin/$name（仓库应同时包含 amd64、arm64、armv7 三套二进制）"
+  done
 done
 [ -f arch-exec.sh ] && [ -f entrypoint.sh ] && [ -f Dockerfile ] || die "构建上下文缺少 arch-exec.sh、entrypoint.sh 或 Dockerfile"
+
+# ---------------------------------------------------------------- 架构
+# 镜像同时带三套程序，启动时自动选择；这里只校验三套文件的 ELF 类别与 e_machine，
+# 并取本机架构的程序版本作为镜像 tag。
+HOST_ARCH=""; rc=0
+HOST_ARCH=$(host_arch "$MACHINE") || rc=$?
+if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -eq 2 ]; then die "不支持的宿主机架构：$MACHINE（32 位 ARM 需要 ARMv7 及以上）"; fi
+  die "不支持的宿主机架构：$MACHINE（只支持 amd64/arm64/armv7）"
+fi
+for arch in $ARCHS; do
+  spec=$(elf_expect "$arch") || die "内部错误：未知架构 $arch"
+  want_class=${spec%% *}; want_em=${spec##* }
+  for name in jdn-linux-$arch jdn-boot-linux-$arch; do
+    file="bin/$name"
+    got_class=$(od -An -tx1 -j4 -N1 "$file" 2>/dev/null | tr -d ' \n')
+    got_em=$(od -An -tx1 -j18 -N2 "$file" 2>/dev/null | tr -d ' \n')
+    { [ -n "$got_class" ] && [ "$got_class" = "$want_class" ] && [ "$got_em" = "$want_em" ]; } \
+      || die "$file 不是 $arch ELF（class=$got_class e_machine=$got_em，期望 $want_class/$want_em），发布包或解压出错"
+  done
+done
+log "本机架构：$HOST_ARCH（镜像同时包含 $ARCHS，运行期自动选择）"
+# 版本号跟着包里的二进制走，避免「包是 3.0.2、镜像却打了 1.0.0」的漂移。
+TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.2)}
 
 # 节点 3.0 最低内存要求：2 GB（Chromium + OpenVPN + worker）。
 if [ -r /proc/meminfo ]; then
@@ -155,7 +206,7 @@ fi
 ok "基础镜像：$BASE"
 
 # ---------------------------------------------------------------- 构建
-log "构建镜像 $IMAGE:$TAG（镜像内含 amd64/arm64 两套二进制，不联网、不编译源码）"
+log "构建镜像 $IMAGE:$TAG（镜像内含 amd64/arm64/armv7 三套二进制，不联网、不编译源码）"
 docker build \
   --build-arg BASE="$BASE" \
   --build-arg APK_MIRROR="$APK_MIRROR" \

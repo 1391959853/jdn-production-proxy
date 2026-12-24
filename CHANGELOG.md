@@ -1,5 +1,13 @@
 # 节点变更记录
 
+## 3.0.2 — 2026-12-21
+
+- 新增 armv7（32 位 ARM，`GOARCH=arm GOARM=7`）支持：发布仓新增 `bin/jdn-linux-armv7`、`bin/jdn-boot-linux-armv7`；镜像同时内置 amd64/arm64/armv7 三套 `jdn` 与 `jdn-boot`，容器入口按 `uname -m` 自动选择。
+- `arch-exec.sh` 支持 `armv7l` / `armv7hf` / `armv8l` / `arm32v7` / `arm` 选择 armv7，`armv6l` 及更低架构明确报错退出；`build.sh` 新增 `host_arch` / `elf_expect` 与 `--print-arch` 自检，并核对三套制品的 ELF 类别与 `e_machine`。
+- `Dockerfile`、`compose.yaml` 与文档同步三架构；`build.sh` 与镜像构建均可在无 Go 环境完成。armv7 仅支持 ARMv7 及以上，ARMv6/ARMv5 不提供制品。
+- armv7 制品已经过交叉编译、ELF 校验与 qemu-arm 用户态验证，但尚未在真实 armv7 设备上运行；真机部署前可先用 `./build.sh --print-arch` 自检。
+- 重新构建 `bin/jdn-linux-amd64`、`bin/jdn-linux-arm64`、`bin/jdn-linux-armv7`、`bin/jdn-boot-linux-amd64`、`bin/jdn-boot-linux-arm64`、`bin/jdn-boot-linux-armv7` 并更新 `SHA256SUMS.txt`；`VERSION`、镜像标签与二进制 `version` 均为 `3.0.2`。
+
 ## 3.0.1 — 2026-12-20
 
 - 节点部署包支持 amd64/arm64 自动识别：镜像同时携带两种架构的 `jdn` 与 `jdn-boot`，容器入口 `jdn-arch` 按 `uname -m` 选择，不再依赖 BuildKit 注入的 `TARGETARCH`；compose 仍只需粘贴运行。
