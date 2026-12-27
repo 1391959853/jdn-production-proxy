@@ -373,8 +373,8 @@ done
 [ -f arch-exec.sh ] && [ -f entrypoint.sh ] && [ -f entrypoint-multi-nic.sh ] && [ -f Dockerfile ] \
   && [ -f compose.multi-container.yaml ] \
   || die "构建上下文缺少 arch-exec.sh、entrypoint.sh、entrypoint-multi-nic.sh、Dockerfile 或 compose.multi-container.yaml"
-[ -f signing/node_service/__main__.py ] && [ -f signing/jdoook/utils/farm_edge_sign.js ] && [ -d signing/tools ] \
-  || die "构建上下文缺少本地签名/加密组件（signing/）"
+# 3.0.3 起签名/加密组件通过 go:embed 内嵌在 bin/jdn-linux-* 里，运行时释放，
+# 构建上下文不再需要 signing/ 目录；这里的 signing-bundle-*.tar.gz 仅作独立升级包。
 
 HOST_ARCH=""; rc=0
 HOST_ARCH=$(host_arch "$MACHINE") || rc=$?

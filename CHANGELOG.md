@@ -8,6 +8,7 @@
 - 签名组件版本仍为 0.4.5，签名算法未改；`go test ./...`、`go vet ./...`、三架构交叉编译、Windows（Go 1.20）交叉编译通过。
 - **Windows 构建补齐**：`make windows-check` / `make dist-windows` 同时构建 `amd64` 与 `386`；`jdn.exe` 使用 `-H=windowsgui`，`jdn-cli.exe` 为控制台程序；产出 `dist/jdn-node-3.0.3-windows-{amd64,386}.zip` 与 `README-WINDOWS.md`。Windows 仍不参与页面一键升级，仅支持手动替换。
 - **部署模式**：默认 `compose.yaml` / `sudo ./deploy.sh` 保持单容器单网口；多网口多容器的一键入口为 `sudo ./deploy.sh --multi`（使用 `compose.multi-container.yaml` 与 `build-multi.sh`，自动探测默认路由网卡与另一张物理网卡）；单容器多网口继续使用 `compose.multi-nic.yaml`。`build.sh` 会读取 `.env`，设置 `JDN_SIGN_TOKEN` 时启用内嵌签名 sidecar。
+- **修复 `--multi` 发布目录报错**：签名为 3.0.3 内嵌后，`build-multi.sh` 不再检查本地 `signing/` 源码目录；正式发布仓直接运行 `sudo ./deploy.sh --multi` 不会再报“构建上下文缺少本地签名/加密组件”。
 - `entrypoint.sh` 新增 `JDN_SIGN_EMBEDDED`（默认 1）：新镜像不再由入口脚本重复拉起签名服务，仅在显式设为 0 时保留旧守护逻辑。
 
 ## 3.0.2-sign-test.2 — 2026-12-26
