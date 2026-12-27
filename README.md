@@ -114,4 +114,6 @@ curl -fsS http://127.0.0.1:8088/healthz
 - 构建慢或下载失败：用 `BASE=<镜像>`、`APK_MIRROR=<Alpine源>`、`JDN_REPO=<仓库地址>` 覆盖。
 - 签名 sidecar 没启动：用一键脚本部署时查看 `.env` 中的 `JDN_SIGN_TOKEN`（首次运行会自动生成）；直接 compose 时检查环境变量。
 - 执行 `./deploy.sh` 报 `Permission denied`，或 `sh deploy.sh --multi` 提示缺少 `build-multi.sh`：文件执行位丢失。执行 `chmod +x *.sh bin/jdn-linux-* bin/jdn-boot-linux-*`，或直接用 `sudo sh ./deploy.sh --multi`。
+- 重建/重拉容器后浏览器反复报 `profile appears to be in use ... on another computer`：旧 Chromium 单实例锁残留；新版 `entrypoint.sh` 启动时会自动清理 `browser-profile/Singleton*`，旧镜像可手动执行 `docker exec <容器> rm -f /data/browser-profile/Singleton*` 后重启。
+- 旧测试节点用过 3.0.3 bridge、重部署后签名 `18089` 不启动：数据卷里的 bridge worker 与正式 3.0.3 同版本；新版 `entrypoint.sh` 会按二进制哈希改用镜像内 worker，旧镜像可删除 `/data/bin/current` 后重启。
 - 32 位 ARM：先执行 `./build.sh --print-arch`，应输出 `armv7`。

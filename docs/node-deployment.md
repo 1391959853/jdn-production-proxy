@@ -142,6 +142,8 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 构建停在第 7 步或提示下载发布包失败 | 构建目录有 `bin/` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`，可用 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源。下载已带重试、完整性校验和 GitHub 直连回退 |
 | 签名 sidecar 没启动 | 一键脚本部署检查 `.env` 中的 `JDN_SIGN_TOKEN`（首次运行会自动生成）；直接 compose 检查环境变量 |
 | `./deploy.sh` 报 `Permission denied`，或 `sh deploy.sh --multi` 提示缺少 `build-multi.sh` | git/zip 解包丢失执行位：`chmod +x *.sh bin/jdn-linux-* bin/jdn-boot-linux-*`，或直接 `sudo sh ./deploy.sh --multi`；脚本也会在启动时自动补执行位 |
+| 容器重建后浏览器反复报 `profile appears to be in use ... on another computer`，健康检查失败 | 旧容器的 Chromium 单实例锁留在数据卷：新版 `entrypoint.sh` 启动时会自动清理 `/data/browser-profile/Singleton*`；旧镜像可 `docker exec <容器> sh -c 'rm -f /data/browser-profile/Singleton*'` 后重试 |
+| 曾用 3.0.3 bridge 引导的测试节点重部署 3.0.3 后 18089 起不来 | 数据卷里的 bridge worker 也报 3.0.3，`jdn-boot` 不会替换同版本；新版 `entrypoint.sh` 会发现“版本相同、二进制不同”并移除 `/data/bin/current`，让 `jdn-boot` 重新导入镜像内正式 worker |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 

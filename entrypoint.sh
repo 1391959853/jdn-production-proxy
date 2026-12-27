@@ -235,6 +235,51 @@ fi
 
 fi  # JDN_SKIP_NIC_SETUP
 
+# 容器重建后 hostname 会变（默认是容器 ID），旧 Chromium 的
+# browser-profile/Singleton* 还会留在数据卷里，报 “profile appears to be in use
+# ... on another computer”，浏览器看门狗会永远重启，健康检查也过不了。
+# 这里在容器启动、尚未拉起浏览器时清掉单实例锁；只删锁，不动 profile 数据。
+DATA_DIR=${JDN_DATA:-/data}
+PROFILE_DIR="$DATA_DIR/browser-profile"
+if [ -d "$PROFILE_DIR" ]; then
+  had_lock=0
+  for lock_name in SingletonLock SingletonCookie SingletonSocket; do
+    if [ -e "$PROFILE_DIR/$lock_name" ] || [ -L "$PROFILE_DIR/$lock_name" ]; then
+      had_lock=1
+      rm -f "$PROFILE_DIR/$lock_name" 2>/dev/null || true
+    fi
+  done
+  if [ "$had_lock" = "1" ]; then
+    log "已清理残留的 Chromium 单实例锁：$PROFILE_DIR"
+  fi
+fi
+
+# 3.0.3 bridge worker 的版本串被手工改成了 3.0.3，和正式 3.0.3 相同；jdn-boot
+# 会因版本相同保留数据卷里的 bridge，新镜像的正式 worker（内嵌签名）永远不会
+# 生效，健康检查会卡在 18089。这里只处理“版本相同但二进制不同”：移除 current
+# 链接，让 jdn-boot 按镜像内的正式 worker 重新导入；版本更高/更低仍由 jdn-boot
+# 自己决定，不在这里抢。
+DATA_ARCH=${JDN_ARCH:-$(uname -m)}
+case "$DATA_ARCH" in
+  x86_64|amd64) IMG_WORKER="${JDN_ROOT:-/opt/jdn}/amd64/jdn" ;;
+  aarch64|arm64) IMG_WORKER="${JDN_ROOT:-/opt/jdn}/arm64/jdn" ;;
+  armv7l|armv7|armv7hf|armv8l|arm32v7|arm) IMG_WORKER="${JDN_ROOT:-/opt/jdn}/armv7/jdn" ;;
+  *) IMG_WORKER="" ;;
+esac
+CUR_WORKER="$DATA_DIR/bin/current/jdn"
+if [ -n "$IMG_WORKER" ] && [ -x "$IMG_WORKER" ] && [ -x "$CUR_WORKER" ]; then
+  cur_ver=$("$CUR_WORKER" version 2>/dev/null || true)
+  img_ver=$("$IMG_WORKER" version 2>/dev/null || true)
+  if [ -n "$cur_ver" ] && [ "$cur_ver" = "$img_ver" ]; then
+    cur_sha=$(sha256sum "$CUR_WORKER" 2>/dev/null | awk '{print $1}')
+    img_sha=$(sha256sum "$IMG_WORKER" 2>/dev/null | awk '{print $1}')
+    if [ -n "$cur_sha" ] && [ -n "$img_sha" ] && [ "$cur_sha" != "$img_sha" ]; then
+      rm -f "$DATA_DIR/bin/current" 2>/dev/null || true
+      log "当前 worker v$cur_ver 与镜像版本相同但构建不同，改用镜像内 worker"
+    fi
+  fi
+fi
+
 # ---- 可选：签名/加密/二次混淆组件 ------------------------------------------
 # 3.0.3 起签名源码内嵌在 jdn 二进制里，由 worker 释放到数据目录并托管；镜像不再
 # 单独 COPY signing/。这里的守护块只在显式 JDN_SIGN_EMBEDDED=0（旧镜像/兼容）时
