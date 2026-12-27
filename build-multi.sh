@@ -21,6 +21,7 @@
 # 自动探测（.env 留空时）：
 #   A 优先使用默认路由网卡，B 自动选另一张已启用且有 IPv4 的物理网卡；
 #   网卡 IPv4 网段 → 网关 → 尾部 /24 地址池中第一个 ARP/ping 无响应地址。
+# 签名令牌 JDN_SIGN_TOKEN 留空时首次 --run 自动生成并写入 .env（不打印明文）。
 # 如网卡不是 /24、没有 IPv4 网关或无法自动选择，请在 .env 显式设置：
 #   NODE_A_SUBNET / NODE_A_GATEWAY / NODE_A_IP（B 同理）。
 #
@@ -84,6 +85,63 @@ log()  { printf '\033[36m→\033[0m %s\n' "$*"; }
 ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*" >&2; }
+
+# ensure_sign_token [require]：没有 JDN_SIGN_TOKEN 时自动生成并写入 .env，
+# 只提示已生成，不打印明文。require 表示即使设置 JDN_SIGN_TOKEN_FILE 也必须
+# 提供 JDN_SIGN_TOKEN（多容器 compose 只读取 token 变量）。
+ensure_sign_token() {
+  if [ -n "${JDN_SIGN_TOKEN:-}" ]; then
+    export JDN_SIGN_TOKEN
+    return 0
+  fi
+  if [ "${1:-}" != "require" ] && [ -n "${JDN_SIGN_TOKEN_FILE:-}" ]; then
+    return 0
+  fi
+
+  if command -v openssl >/dev/null 2>&1; then
+    token=$(openssl rand -hex 32)
+  else
+    token=$(od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+  fi
+  [ -n "$token" ] || die "无法生成 JDN_SIGN_TOKEN（请安装 openssl 或提供 /dev/urandom）"
+
+  written=0
+  if [ -e .env ]; then
+    if [ -w .env ]; then written=1; fi
+  else
+    if [ -w . ]; then written=1; fi
+  fi
+
+  if [ "$written" = "1" ]; then
+    if [ ! -f .env ]; then
+      (umask 077; : > .env) || die "无法创建 .env"
+    fi
+    if grep -q '^JDN_SIGN_TOKEN=' .env 2>/dev/null; then
+      tmp_env=$(mktemp "${TMPDIR:-/tmp}/jdn-env.XXXXXX") || die "无法创建临时文件"
+      if JDN_NEW_TOKEN="$token" awk '
+        BEGIN { t=ENVIRON["JDN_NEW_TOKEN"] }
+        /^JDN_SIGN_TOKEN=/ { if (!done) { print "JDN_SIGN_TOKEN=" t; done=1 } next }
+        { print }
+      ' .env > "$tmp_env"; then
+        cat "$tmp_env" > .env
+        rm -f "$tmp_env"
+      else
+        rm -f "$tmp_env"
+        die "写入 .env 失败"
+      fi
+    else
+      printf '\nJDN_SIGN_TOKEN=%s\n' "$token" >> .env || die "写入 .env 失败"
+    fi
+  fi
+
+  JDN_SIGN_TOKEN=$token
+  export JDN_SIGN_TOKEN
+  if [ "$written" = "1" ]; then
+    ok "已自动生成 JDN_SIGN_TOKEN 并写入 .env（不显示明文）"
+  else
+    warn "已临时生成 JDN_SIGN_TOKEN，但 .env 不可写，重启后会重新生成"
+  fi
+}
 
 # port_in_use <port>：启动前避免与宿主机现有服务抢占同一端口。
 port_in_use() {
@@ -405,7 +463,7 @@ if [ -r /proc/meminfo ]; then
 fi
 
 if [ "$DO_RUN" = "1" ]; then
-  [ -n "$JDN_SIGN_TOKEN" ] || die ".env / 环境变量没有 JDN_SIGN_TOKEN；请先生成并写入 .env"
+  ensure_sign_token require
   auto_pick_ifaces
   for spec in "A:$NODE_A_IFACE" "B:$NODE_B_IFACE"; do
     label=${spec%%:*}; iface=${spec#*:}

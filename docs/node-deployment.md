@@ -85,13 +85,13 @@ sudo ./build.sh
 
 ### 2.4 可选部署模式
 
-- **多网口多容器**：一台机器运行 A、B 两个节点容器，分别从两张物理网卡出网。在 `.env` 设置 `JDN_SIGN_TOKEN` 后执行 `sudo ./deploy.sh --multi`；脚本会自动探测默认路由网卡和另一张已启用且有 IPv4 的物理网卡。`--iface-a`、`--iface-b`、`--ip-a`、`--ip-b` 可覆盖自动选择。停止用 `sudo ./deploy.sh --multi --down`。
+- **多网口多容器**：一台机器运行 A、B 两个节点容器，分别从两张物理网卡出网。执行 `sudo ./deploy.sh --multi`；缺少 `JDN_SIGN_TOKEN` 时会自动生成并写入 `.env`，脚本会自动探测默认路由网卡和另一张已启用且有 IPv4 的物理网卡。`--iface-a`、`--iface-b`、`--ip-a`、`--ip-b` 可覆盖自动选择。停止用 `sudo ./deploy.sh --multi --down`。
 - **单容器多网口**：`sudo docker compose -f compose.multi-nic.yaml up -d --build`。使用 host 网络，自动探测宿主物理网卡供签名 sidecar 按账号选择出口。
 - 多网口多容器与默认单容器使用同一组宿主端口，不要同时启动。
 
 ### 2.5 本地签名 sidecar
 
-3.0.3 起签名源码内嵌在 `jdn` 二进制中。设置 `JDN_SIGN_TOKEN` 后，worker 会把签名源码释放到 `/data/signing` 并在 `18089` 启动，接口使用 Bearer 鉴权；不设置 token 时普通节点功能不受影响，sidecar 会跳过启动。
+3.0.3 起签名源码内嵌在 `jdn` 二进制中。设置 `JDN_SIGN_TOKEN` 后，worker 会把签名源码释放到 `/data/signing` 并在 `18089` 启动，接口使用 Bearer 鉴权；不设置 token 时普通节点功能不受影响，sidecar 会跳过启动。用 `./deploy.sh` 或 `./deploy.sh --multi` 时，若 `.env` 中没有 token 会自动生成并写回 `.env`（不打印明文）；直接 `docker compose` 部署需自行设置。
 
 ## 3. 启动后接入中心
 
@@ -140,7 +140,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 拉取基础镜像失败（`401 Unauthorized`、IPv6 `connection reset` 等） | 默认基础镜像为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像 |
 | 构建时 apk 拉包很慢、超时或失败 | 默认已切到 `mirrors.huaweicloud.com`（chromium 包约 113 MB，需要下载一会儿）；仍慢或失败时用 `APK_MIRROR=<Alpine 镜像域名>` 换源，或检查节点到该镜像源的网络（可换 `BASE` 用其他基础镜像） |
 | 构建停在第 7 步或提示下载发布包失败 | 构建目录有 `bin/` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`，可用 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源。下载已带重试、完整性校验和 GitHub 直连回退 |
-| 签名 sidecar 没启动 | 检查 `.env` 或 Compose 环境变量中是否设置了 `JDN_SIGN_TOKEN` |
+| 签名 sidecar 没启动 | 一键脚本部署检查 `.env` 中的 `JDN_SIGN_TOKEN`（首次运行会自动生成）；直接 compose 检查环境变量 |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 

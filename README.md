@@ -7,7 +7,8 @@
 
 - Linux `amd64` / `arm64` / `armv7`，已安装 Docker；最低 2 GB 内存。
 - Windows 版见 [`README-WINDOWS.md`](README-WINDOWS.md)。
-- 签名 sidecar 源码已内嵌在二进制中；设置 `JDN_SIGN_TOKEN` 后启动，监听 `18089`。
+- 签名 sidecar 源码已内嵌在二进制中；用一键脚本首次运行时会自动生成 `JDN_SIGN_TOKEN`
+  并写入 `.env`，随后启动并监听 `18089`。
 
 ## 默认部署：单容器单网口
 
@@ -20,7 +21,7 @@ sudo docker compose up -d
 ```
 
 要求 Docker Compose v2.17+，构建时能拉取基础镜像和 v3.0.3 发布包。镜像默认走国内源；
-需要签名 sidecar 时，在 Compose 环境变量中设置 `JDN_SIGN_TOKEN`。
+需要签名 sidecar 时，在 Compose 环境变量中设置 `JDN_SIGN_TOKEN`（直接 compose 不会自动生成）。
 
 ### 方式二：一键部署
 
@@ -37,8 +38,8 @@ curl -fsSL https://ghproxy.q114.top/https://github.com/1391959853/jdn-production
   | tar xz && cd jdn-production-proxy-main && sudo ./deploy.sh
 ```
 
-需要签名 sidecar 时，先 `cp .env.example .env`，在 `.env` 填写 `JDN_SIGN_TOKEN`，再执行
-`sudo ./deploy.sh`。
+签名令牌不用手工填写：首次执行 `sudo ./deploy.sh` 时会自动生成 `JDN_SIGN_TOKEN` 并写入
+`.env`。
 
 常用参数：
 
@@ -52,10 +53,11 @@ sudo ./deploy.sh --down                            # 停止并移除容器，保
 一台机器要同时运行两个节点时用这个模式：**A、B 各是一个独立节点容器，分别从两张物理
 网卡出网**，在平台里显示为两个节点。只需要一个节点时不用看这一节。
 
-先复制 `.env.example` 为 `.env`，只填签名令牌即可：
+首次执行会自动生成签名令牌并写入 `.env`，无需手工填写。需要固定令牌时，可先复制
+`.env.example` 为 `.env` 并填写：
 
 ```dotenv
-JDN_SIGN_TOKEN=<签名 sidecar 的访问令牌，可用 openssl rand -hex 32 生成>
+JDN_SIGN_TOKEN=<签名 sidecar 的访问令牌；留空则首次运行自动生成>
 ```
 
 然后运行：
@@ -110,5 +112,5 @@ curl -fsS http://127.0.0.1:8088/healthz
 - 页面打不开：确认容器在运行，查看日志。
 - 自动选 IP 失败：加 `--ip <空闲地址>`。
 - 构建慢或下载失败：用 `BASE=<镜像>`、`APK_MIRROR=<Alpine源>`、`JDN_REPO=<仓库地址>` 覆盖。
-- 签名 sidecar 没启动：检查是否设置了 `JDN_SIGN_TOKEN`。
+- 签名 sidecar 没启动：用一键脚本部署时查看 `.env` 中的 `JDN_SIGN_TOKEN`（首次运行会自动生成）；直接 compose 时检查环境变量。
 - 32 位 ARM：先执行 `./build.sh --print-arch`，应输出 `armv7`。

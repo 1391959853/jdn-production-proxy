@@ -21,8 +21,8 @@
 #   4. 起容器（host 网络 + privileged），容器内可选自建 macvlan 子接口 mv0
 #   5. 打印本地配置页地址（展示设备码/公钥并粘贴密文配置）
 #
-# 签名组件：设置 JDN_SIGN_TOKEN 后，worker 会把内嵌的签名源码释放到 /data/signing
-# 并启动本地 sidecar（默认 18089）；不设置时不影响普通节点功能。
+# 签名组件：JDN_SIGN_TOKEN 留空时首次 --run 会自动生成并写入 .env（不打印明文），
+# worker 会把内嵌的签名源码释放到 /data/signing 并启动本地 sidecar（默认 18089）。
 # =============================================================================
 set -eu
 cd "$(dirname "$0")"
@@ -55,6 +55,63 @@ log()  { printf '\033[36m→\033[0m %s\n' "$*"; }
 ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 warn() { printf '\033[33m!\033[0m %s\n' "$*" >&2; }
+
+# ensure_sign_token [require]：没有 JDN_SIGN_TOKEN 时自动生成并写入 .env，
+# 只提示已生成，不打印明文。require 表示即使设置 JDN_SIGN_TOKEN_FILE 也必须
+# 提供 JDN_SIGN_TOKEN（多容器 compose 只读取 token 变量）。
+ensure_sign_token() {
+  if [ -n "${JDN_SIGN_TOKEN:-}" ]; then
+    export JDN_SIGN_TOKEN
+    return 0
+  fi
+  if [ "${1:-}" != "require" ] && [ -n "${JDN_SIGN_TOKEN_FILE:-}" ]; then
+    return 0
+  fi
+
+  if command -v openssl >/dev/null 2>&1; then
+    token=$(openssl rand -hex 32)
+  else
+    token=$(od -An -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+  fi
+  [ -n "$token" ] || die "无法生成 JDN_SIGN_TOKEN（请安装 openssl 或提供 /dev/urandom）"
+
+  written=0
+  if [ -e .env ]; then
+    if [ -w .env ]; then written=1; fi
+  else
+    if [ -w . ]; then written=1; fi
+  fi
+
+  if [ "$written" = "1" ]; then
+    if [ ! -f .env ]; then
+      (umask 077; : > .env) || die "无法创建 .env"
+    fi
+    if grep -q '^JDN_SIGN_TOKEN=' .env 2>/dev/null; then
+      tmp_env=$(mktemp "${TMPDIR:-/tmp}/jdn-env.XXXXXX") || die "无法创建临时文件"
+      if JDN_NEW_TOKEN="$token" awk '
+        BEGIN { t=ENVIRON["JDN_NEW_TOKEN"] }
+        /^JDN_SIGN_TOKEN=/ { if (!done) { print "JDN_SIGN_TOKEN=" t; done=1 } next }
+        { print }
+      ' .env > "$tmp_env"; then
+        cat "$tmp_env" > .env
+        rm -f "$tmp_env"
+      else
+        rm -f "$tmp_env"
+        die "写入 .env 失败"
+      fi
+    else
+      printf '\nJDN_SIGN_TOKEN=%s\n' "$token" >> .env || die "写入 .env 失败"
+    fi
+  fi
+
+  JDN_SIGN_TOKEN=$token
+  export JDN_SIGN_TOKEN
+  if [ "$written" = "1" ]; then
+    ok "已自动生成 JDN_SIGN_TOKEN 并写入 .env（不显示明文）"
+  else
+    warn "已临时生成 JDN_SIGN_TOKEN，但 .env 不可写，重启后会重新生成"
+  fi
+}
 
 # host_arch <uname -m> → 规范架构 id；返回 2 表示低于 ARMv7，1 表示未知架构。
 host_arch() {
@@ -241,8 +298,8 @@ if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then
   docker rm -f "$NAME" >/dev/null
 fi
 
-if [ "$JDN_SIGN_ENABLED" != "0" ] && [ -z "$JDN_SIGN_TOKEN" ] && [ -z "$JDN_SIGN_TOKEN_FILE" ]; then
-  warn "未设置 JDN_SIGN_TOKEN；签名 sidecar 会跳过启动（需要签名时写入 .env 后重新执行）"
+if [ "$JDN_SIGN_ENABLED" != "0" ]; then
+  ensure_sign_token
 fi
 
 # .env 里的运行参数（含签名 token）通过 --env-file 传入，不打印；命令行只放固定项。
