@@ -27,6 +27,10 @@
 set -eu
 cd "$(dirname "$0")"
 
+# git 克隆或 zip 解压可能丢失执行位；这里补回，避免 Permission denied。
+chmod +x ./build.sh ./build-multi.sh ./deploy.sh ./entrypoint.sh ./entrypoint-multi-nic.sh ./arch-exec.sh 2>/dev/null || true
+chmod +x ./bin/jdn-linux-* ./bin/jdn-boot-linux-* 2>/dev/null || true
+
 # 读取 .env（如存在）；签名 token 等运行参数会通过 --env-file 传给容器，不打印。
 if [ -f .env ]; then
   set -a
@@ -165,7 +169,7 @@ command -v docker >/dev/null 2>&1 || die "没装 docker"
 docker info >/dev/null 2>&1 || die "docker 不可用（当前用户没权限？加 sudo）"
 for arch in $ARCHS; do
   for name in jdn-linux-$arch jdn-boot-linux-$arch; do
-    [ -x "bin/$name" ] || die "缺少 bin/$name（仓库应同时包含 amd64、arm64、armv7 三套二进制）"
+    [ -x "bin/$name" ] || die "缺少或不可执行 bin/$name（仓库应同时包含 amd64、arm64、armv7 三套二进制）"
   done
 done
 [ -f arch-exec.sh ] && [ -f entrypoint.sh ] && [ -f entrypoint-multi-nic.sh ] && [ -f Dockerfile ] \

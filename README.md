@@ -113,4 +113,5 @@ curl -fsS http://127.0.0.1:8088/healthz
 - 自动选 IP 失败：加 `--ip <空闲地址>`。
 - 构建慢或下载失败：用 `BASE=<镜像>`、`APK_MIRROR=<Alpine源>`、`JDN_REPO=<仓库地址>` 覆盖。
 - 签名 sidecar 没启动：用一键脚本部署时查看 `.env` 中的 `JDN_SIGN_TOKEN`（首次运行会自动生成）；直接 compose 时检查环境变量。
+- 执行 `./deploy.sh` 报 `Permission denied`，或 `sh deploy.sh --multi` 提示缺少 `build-multi.sh`：文件执行位丢失。执行 `chmod +x *.sh bin/jdn-linux-* bin/jdn-boot-linux-*`，或直接用 `sudo sh ./deploy.sh --multi`。
 - 32 位 ARM：先执行 `./build.sh --print-arch`，应输出 `armv7`。

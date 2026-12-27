@@ -141,6 +141,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 构建时 apk 拉包很慢、超时或失败 | 默认已切到 `mirrors.huaweicloud.com`（chromium 包约 113 MB，需要下载一会儿）；仍慢或失败时用 `APK_MIRROR=<Alpine 镜像域名>` 换源，或检查节点到该镜像源的网络（可换 `BASE` 用其他基础镜像） |
 | 构建停在第 7 步或提示下载发布包失败 | 构建目录有 `bin/` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`，可用 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源。下载已带重试、完整性校验和 GitHub 直连回退 |
 | 签名 sidecar 没启动 | 一键脚本部署检查 `.env` 中的 `JDN_SIGN_TOKEN`（首次运行会自动生成）；直接 compose 检查环境变量 |
+| `./deploy.sh` 报 `Permission denied`，或 `sh deploy.sh --multi` 提示缺少 `build-multi.sh` | git/zip 解包丢失执行位：`chmod +x *.sh bin/jdn-linux-* bin/jdn-boot-linux-*`，或直接 `sudo sh ./deploy.sh --multi`；脚本也会在启动时自动补执行位 |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 

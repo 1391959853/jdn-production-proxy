@@ -10,6 +10,7 @@
 - **部署模式**：默认 `compose.yaml` / `sudo ./deploy.sh` 保持单容器单网口；多网口多容器的一键入口为 `sudo ./deploy.sh --multi`（使用 `compose.multi-container.yaml` 与 `build-multi.sh`，自动探测默认路由网卡与另一张物理网卡）；单容器多网口继续使用 `compose.multi-nic.yaml`。`build.sh` 会读取 `.env`，设置 `JDN_SIGN_TOKEN` 时启用内嵌签名 sidecar。
 - **修复 `--multi` 发布目录报错**：签名为 3.0.3 内嵌后，`build-multi.sh` 不再检查本地 `signing/` 源码目录；正式发布仓直接运行 `sudo ./deploy.sh --multi` 不会再报“构建上下文缺少本地签名/加密组件”。
 - **签名令牌自动生成**：`build.sh` / `build-multi.sh`（即 `./deploy.sh`、`./deploy.sh --multi`）在 `JDN_SIGN_TOKEN` 为空时自动生成 64 个十六进制字符（32 字节）的令牌并写入 `.env`（不打印明文）；`.env` 不可写时退回本次临时令牌。直接 `docker compose` 部署仍需自行设置。
+- **修复执行权限**：发布仓库中的 `.sh` 与 `bin/jdn-*` 之前以 `100644` 保存，`git pull` / zip 解压后会丢失执行位；现已在 Git 中改为 `100755`。`deploy.sh` 也会在启动时自动补执行位，并改用 `sh` 调用 `build.sh` / `build-multi.sh`，不再因执行位丢失误报“缺少 build-multi.sh”。
 - `entrypoint.sh` 新增 `JDN_SIGN_EMBEDDED`（默认 1）：新镜像不再由入口脚本重复拉起签名服务，仅在显式设为 0 时保留旧守护逻辑。
 
 ## 3.0.2-sign-test.2 — 2026-12-26

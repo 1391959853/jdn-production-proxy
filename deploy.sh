@@ -19,9 +19,13 @@
 set -eu
 cd "$(dirname "$0")"
 
+# git 克隆或 zip 解压可能丢失执行位；这里补回，避免 Permission denied。
+chmod +x ./build.sh ./build-multi.sh ./entrypoint.sh ./entrypoint-multi-nic.sh ./arch-exec.sh 2>/dev/null || true
+chmod +x ./bin/jdn-linux-* ./bin/jdn-boot-linux-* 2>/dev/null || true
+
 if [ "$(id -u)" != "0" ]; then
   echo "→ 需要 root 权限（容器使用 host 网络 + privileged），自动用 sudo 重新执行…"
-  exec sudo -E "$0" "$@"
+  exec sudo -E sh "$0" "$@"
 fi
 
 command -v docker >/dev/null 2>&1 || {
@@ -35,20 +39,20 @@ docker info >/dev/null 2>&1 || {
 
 if [ "${1:-}" = "--multi" ]; then
   shift
-  [ -x ./build-multi.sh ] || {
+  [ -f ./build-multi.sh ] || {
     echo "✗ 缺少 build-multi.sh（请使用完整的发布目录）" >&2
     exit 1
   }
-  exec ./build-multi.sh --run "$@"
+  exec sh ./build-multi.sh --run "$@"
 fi
 
-[ -x ./build.sh ] || {
+[ -f ./build.sh ] || {
   echo "✗ 缺少 build.sh（请使用完整的发布目录）" >&2
   exit 1
 }
 
 case " $* " in
-  *" --down "*) exec ./build.sh "$@" ;;
+  *" --down "*) exec sh ./build.sh "$@" ;;
 esac
 
-exec ./build.sh --run "$@"
+exec sh ./build.sh --run "$@"
