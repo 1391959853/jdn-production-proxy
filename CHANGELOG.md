@@ -1,5 +1,27 @@
 # 节点变更记录
 
+## 3.0.3 — 2026-12-26
+
+- **签名组件源码内嵌进 `jdn` 二进制**：`signing/node_service`、`signing/jdoook`、`signing/tools` 与 `VERSION` 通过 `go:embed` 编入 worker；启动时释放到数据目录（旧镜像复用并逐文件覆盖 `/app/signing`），由 worker 看门狗托管 Python 签名服务。镜像不再单独 `COPY signing/`。
+- **平台 API 一键升级契约保持不变**：登记/心跳仍上报 `upgrade_supported/upgrade_reason/upgrade_state`；`POST /agent/upgrade` 仍按 202 受理、下载校验、退出码 75 让位；中心 `GET /api/nodes/{id}/upgrade` 仍能探测签名 `/healthz` 并调用 `/v1/upgrade`。
+- **旧测试节点迁移**：worker 升级到 3.0.3 即自动把内嵌 0.4.5 覆盖到旧 `/app/signing` 并让原入口脚本重启签名进程，不再依赖 `bootstrap/bridge/` 的 3.0.3 桥接 worker（保留仅作历史兼容）。
+- 签名组件版本仍为 0.4.5，签名算法未改；`go test ./...`、`go vet ./...`、三架构交叉编译、Windows（Go 1.20）交叉编译通过。
+- **Windows 构建补齐**：`make windows-check` / `make dist-windows` 同时构建 `amd64` 与 `386`；`jdn.exe` 使用 `-H=windowsgui`，`jdn-cli.exe` 为控制台程序；产出 `dist/jdn-node-3.0.3-windows-{amd64,386}.zip` 与 `README-WINDOWS.md`。Windows 仍不参与页面一键升级，仅支持手动替换。
+- **部署模式**：默认 `compose.yaml` / `sudo ./deploy.sh` 保持单容器单网口；多网口多容器的一键入口为 `sudo ./deploy.sh --multi`（使用 `compose.multi-container.yaml` 与 `build-multi.sh`，自动探测默认路由网卡与另一张物理网卡）；单容器多网口继续使用 `compose.multi-nic.yaml`。`build.sh` 会读取 `.env`，设置 `JDN_SIGN_TOKEN` 时启用内嵌签名 sidecar。
+- `entrypoint.sh` 新增 `JDN_SIGN_EMBEDDED`（默认 1）：新镜像不再由入口脚本重复拉起签名服务，仅在显式设为 0 时保留旧守护逻辑。
+
+## 3.0.2-sign-test.2 — 2026-12-26
+
+- 测试节点版本：在正式节点 3.0.2 基础上加入本地签名组件 sidecar（0.4.5）。
+- 签名组件自升级：`POST /v1/upgrade` 下载中心同源签名包，校验 sha256/size/包内版本并做语法预检；逐文件 copy-up 覆盖（overlayfs 下层目录不能 rename），旧代码备份 `.backup-*`，然后由入口脚本重启。
+- 中心升级清单新增 `signing` 段；测试节点「一键升级」可按需升级 worker 和/或签名组件，保持节点离线/任务/升级锁门禁。
+- **WebGL 修复**：签名包携带 Alpine Chromium 缺少的 SwiftShader Vulkan ICD（`libvk_swiftshader.so` + `vk_swiftshader_icd.json`），WebGL 会话启动前自动安装到 `/usr/lib/chromium/`；Dockerfile 补 `chromium-swiftshader`；WebGL 启动参数加 `--disable-vulkan-surface`。
+- 0.3.0 旧节点首次用 `bootstrap/bridge/` 的 3.0.3 桥接 worker 引导一次；新增 `signing-bundle-0.4.5.tar.gz` 与 `manifest.json`。
+- 新增单容器多网口入口 `entrypoint-multi-nic.sh` 与 `compose.multi-nic.yaml`：host 网络下
+  自动探测/校验多张物理网卡，设置 `JDN_SIGN_IFACES` 交给签名 sidecar 按 `egress_iface`
+  选出口；compose 的 `command` 只需写不同 `*.sh` 脚本名即可切换入口。
+- 新增 `tests/test_upgrade.py`、中心 Go 签名升级单测。
+
 ## 3.0.2 — 2026-12-21
 
 - 新增 armv7（32 位 ARM，`GOARCH=arm GOARM=7`）支持：发布仓新增 `bin/jdn-linux-armv7`、`bin/jdn-boot-linux-armv7`；镜像同时内置 amd64/arm64/armv7 三套 `jdn` 与 `jdn-boot`，容器入口按 `uname -m` 自动选择。

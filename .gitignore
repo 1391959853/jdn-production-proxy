@@ -9,6 +9,7 @@ config.json
 *.sensitive
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 

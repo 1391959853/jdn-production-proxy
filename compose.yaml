@@ -1,20 +1,25 @@
-# jdn 节点 —— 方式一：compose 直接填（只需要本文件，无需克隆仓库）
+# jdn 节点 —— 默认：单容器单网口（compose 直接填）
 #
 #   把本文件内容整体粘贴到 Compose 项目的 YAML 输入框，或保存为 compose.yaml 后：
 #     sudo docker compose up -d
 #
-# 构建阶段若当前目录有 bin/、arch-exec.sh 与 entrypoint.sh 会直接使用（无需下载）；
-# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.2
-# 发布包，从包里取出 amd64/arm64/armv7 三套 jdn/jdn-boot、arch-exec.sh 与 entrypoint.sh 打进镜像；
-# 本机无需 Go。容器启动时由 jdn-arch 按 uname -m 自动选架构，不依赖 TARGETARCH。
+# 构建阶段若当前目录有 bin/、arch-exec.sh、entrypoint.sh 与 Dockerfile 会直接使用；
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.3
+# 发布包，从包里取出 amd64/arm64/armv7 三套 jdn/jdn-boot、arch-exec.sh 和 entrypoint.sh
+# 打进镜像；本机无需 Go。容器启动时由 jdn-arch 按 uname -m 自动选架构。
 # armv7 为 32 位 ARM（GOARM=7，armv7l / armv8l 适用），ARMv6 及以下不支持。
 # 前提：Docker Compose v2.17+（支持 build.dockerfile_inline），构建时能访问仓库链接，
 # 并能拉取基础镜像（默认 docker.m.daocloud.io/library/alpine:3.20，国内 IPv4；可用 BASE=... 覆盖）。
 #
-# 出口方式、控制面/业务面分工与方式二（Dockerfile 本地构建）一致；可选出口参数同样用环境变量
-# PARENT_IFACE / MV_IP / MV_GATEWAY / MV_PREFIX 传入。
-# 需要自动探测网卡与空闲 IP 时，用“方式二”：拉取仓库后执行 sudo ./deploy.sh。
+# 出口方式：host 网络 + privileged；可选在容器内建 macvlan 子接口 mv0（PARENT_IFACE /
+# MV_IP / MV_GATEWAY / MV_PREFIX）。需要自动探测网卡与空闲 IP 时，用仓库执行
+# sudo ./deploy.sh。多网口多容器用 sudo ./deploy.sh --multi。
 # 资源要求：节点主机至少 2 GB 内存（Chromium + OpenVPN + worker 同时运行）。
+#
+# 本地签名 sidecar：镜像已安装 Python/Node/Chromium/Xvfb；设置 JDN_SIGN_TOKEN 后
+# worker 会把内嵌的签名源码释放到 /data/signing 并在 18089 启动，不设置则跳过启动。
+
+name: jdn-node
 
 services:
   jdn-node:
@@ -24,39 +29,41 @@ services:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-3.0.2}
+        JDN_VERSION: ${JDN_VERSION:-3.0.3}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=3.0.2
+        ARG JDN_VERSION=3.0.3
 
         LABEL org.opencontainers.image.title="jdn-node" \
-              org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗（无 Runner/脚本库）" \
+              org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗 + 本地签名 sidecar" \
               org.opencontainers.image.version="$${JDN_VERSION}"
 
-        # Alpine 包源切到华为云镜像（dl-cdn.alpinelinux.org 国内常拉不动；
-        # 阿里云对 apk 的 HTTP/1.1 下载限速明显，chromium 包大，构建会长时间没有输出）。
-        # 只填镜像域名，可用 APK_MIRROR=... 换成其他 Alpine 镜像。
+        # Alpine 包源切到华为云镜像；chromium 包较大，保留 apk 输出。
         RUN if command -v apk >/dev/null 2>&1; then \
               sed -i "s#dl-cdn\.alpinelinux\.org#$${APK_MIRROR}#g" /etc/apk/repositories; \
-              apk add --no-cache iproute2 ca-certificates tzdata curl chromium openvpn; \
+              apk add --no-cache iproute2 ca-certificates tzdata curl chromium chromium-swiftshader openvpn \
+                python3 py3-requests py3-prettytable nodejs xvfb font-freefont font-noto libssl3; \
             elif command -v apt-get >/dev/null 2>&1; then \
               apt-get update >/dev/null && apt-get install -y --no-install-recommends \
-                iproute2 ca-certificates tzdata curl chromium openvpn >/dev/null \
+                iproute2 ca-certificates tzdata curl chromium openvpn \
+                python3 python3-requests python3-prettytable nodejs xvfb fonts-freefont-ttf fonts-noto-core >/dev/null \
                 && rm -rf /var/lib/apt/lists/*; \
             else \
               echo "基础镜像既无 apk 也无 apt，请用 BASE=docker.m.daocloud.io/library/alpine:3.20"; exit 1; \
             fi \
          && command -v chromium >/dev/null 2>&1 \
-         && command -v openvpn >/dev/null 2>&1
+         && command -v openvpn >/dev/null 2>&1 \
+         && command -v python3 >/dev/null 2>&1 \
+         && command -v node >/dev/null 2>&1 \
+         && command -v Xvfb >/dev/null 2>&1 \
+         && python3 -c "import prettytable"
 
         # 镜像同时内置 amd64/arm64/armv7 三套程序；启动时由 jdn-arch 按 uname -m 选择，
-        # 不依赖 BuildKit 的 TARGETARCH，避免旧 builder 在 arm64 上误装 amd64 二进制。
-        # 优先使用构建上下文里的文件；只粘贴 compose 文件时才下载发布包，
-        # 下载失败会重试并回退 GitHub 直连。
+        # 不依赖 BuildKit 的 TARGETARCH。
         RUN --mount=type=bind,target=/ctx \
             set -eux; \
             mkdir -p /opt/jdn/amd64 /opt/jdn/arm64 /opt/jdn/armv7 /usr/local/bin; \
@@ -104,16 +111,27 @@ services:
 
         ENV JDN_DATA=/data \
             JDN_ADDR=:8088 \
+            JDN_SIGN_ENABLED=1 \
+            JDN_SIGN_HOST=:: \
+            JDN_SIGN_PORT=18089 \
+            JDN_SIGN_MAX_SESSIONS=2 \
+            JDN_SIGN_START_XVFB=1 \
+            JDN_SIGN_EMBEDDED=1 \
+            FARM_BROWSER=/usr/bin/chromium \
+            FARM_XVFB=/usr/bin/Xvfb \
             TZ=Asia/Shanghai
 
         VOLUME ["/data"]
-        EXPOSE 8088
+        EXPOSE 8088 18089
 
-        HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-          CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1
+        HEALTHCHECK --interval=30s --timeout=8s --start-period=30s --retries=3 \
+          CMD curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1; \
+              if [ "$${JDN_SIGN_ENABLED:-1}" = "1" ] && { [ -n "$${JDN_SIGN_TOKEN:-}" ] || [ -n "$${JDN_SIGN_TOKEN_FILE:-}" ] || [ "$${JDN_SIGN_ALLOW_NO_AUTH:-0}" = "1" ]; }; then \
+                curl -fsS "http://127.0.0.1:$${JDN_SIGN_PORT:-18089}/healthz" >/dev/null || exit 1; \
+              fi
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:3.0.2
+    image: jdn-node:3.0.3
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped
@@ -141,13 +159,32 @@ services:
       # 可选转发目标白名单（逗号分隔 host:port；留空用节点默认白名单）
       JDN_FORWARD_ALLOWLIST: ${JDN_FORWARD_ALLOWLIST:-}
 
+      # 本地签名 sidecar（可选）；不设置 token 时 worker 跳过启动
+      JDN_SIGN_ENABLED: ${JDN_SIGN_ENABLED:-1}
+      JDN_SIGN_TOKEN: ${JDN_SIGN_TOKEN:-}
+      JDN_SIGN_HOST: ${JDN_SIGN_HOST:-::}
+      JDN_SIGN_PORT: ${JDN_SIGN_PORT:-18089}
+      JDN_SIGN_MAX_SESSIONS: ${JDN_SIGN_MAX_SESSIONS:-2}
+      JDN_SIGN_SCREENCAST_MAX_WIDTH: ${JDN_SIGN_SCREENCAST_MAX_WIDTH:-960}
+      JDN_SIGN_SCREENCAST_EVERY_N: ${JDN_SIGN_SCREENCAST_EVERY_N:-2}
+      JDN_SIGN_IFACES: ${JDN_SIGN_IFACES:-}
+      JDN_SIGN_DEFAULT_IFACE: ${JDN_SIGN_DEFAULT_IFACE:-}
+
     volumes:
       - jdn-data:/data
 
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1"]
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS http://127.0.0.1:8088/healthz >/dev/null || exit 1;
+          if [ "$${JDN_SIGN_ENABLED:-1}" = "1" ] &&
+          { [ -n "$${JDN_SIGN_TOKEN:-}" ] || [ -n "$${JDN_SIGN_TOKEN_FILE:-}" ] ||
+          [ "$${JDN_SIGN_ALLOW_NO_AUTH:-0}" = "1" ]; }; then
+          curl -fsS "http://127.0.0.1:$${JDN_SIGN_PORT:-18089}/healthz" >/dev/null || exit 1;
+          fi
       interval: 30s
-      timeout: 5s
+      timeout: 8s
       retries: 3
       start_period: 30s
 

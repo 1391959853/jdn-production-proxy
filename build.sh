@@ -1,13 +1,16 @@
 #!/bin/sh
 # =============================================================================
-# jdn 节点一键部署（正式版仓库：仓库内已带预编译二进制，本机不需要 Go）
+# jdn 节点一键部署（默认：单容器单网口；仓库内已带预编译二进制，本机不需要 Go）
 #
 #   sudo ./build.sh              只构建镜像
 #   sudo ./build.sh --run        构建并起容器（会打印访问地址）
 #   sudo ./build.sh --down       停掉并移除容器（保留 /data 卷）
 #   sudo ./build.sh --ip 192.168.1.253   指定容器 IP（跳过自动挑选）
 #   sudo ./build.sh --iface eth0         指定桥接的物理网卡
-#   ./build.sh --print-arch             只打印本机对应的制品架构（armv7 上机前的自检）
+#   ./build.sh --print-arch              只打印本机对应的制品架构（armv7 上机前的自检）
+#
+# 多网口多容器（A/B 两个容器，各走一张物理网卡）用：
+#   sudo ./deploy.sh --multi
 #
 # 为什么要 sudo：容器用 host 网络 + privileged，需要在容器内建 macvlan 子接口。
 #
@@ -17,9 +20,19 @@
 #   3. 挑一个本机已有的基础镜像，离线构建
 #   4. 起容器（host 网络 + privileged），容器内可选自建 macvlan 子接口 mv0
 #   5. 打印本地配置页地址（展示设备码/公钥并粘贴密文配置）
+#
+# 签名组件：设置 JDN_SIGN_TOKEN 后，worker 会把内嵌的签名源码释放到 /data/signing
+# 并启动本地 sidecar（默认 18089）；不设置时不影响普通节点功能。
 # =============================================================================
 set -eu
 cd "$(dirname "$0")"
+
+# 读取 .env（如存在）；签名 token 等运行参数会通过 --env-file 传给容器，不打印。
+if [ -f .env ]; then
+  set -a
+  . ./.env
+  set +a
+fi
 
 IMAGE=${IMAGE:-jdn-node}
 # 镜像同时包含 amd64/arm64/armv7 三套二进制，运行期由 jdn-arch 自动选择；
@@ -34,6 +47,9 @@ DO_RUN=0
 DO_DOWN=0
 IP=""
 IFACE=""
+JDN_SIGN_ENABLED=${JDN_SIGN_ENABLED:-1}
+JDN_SIGN_TOKEN=${JDN_SIGN_TOKEN:-}
+JDN_SIGN_TOKEN_FILE=${JDN_SIGN_TOKEN_FILE:-}
 
 log()  { printf '\033[36m→\033[0m %s\n' "$*"; }
 ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
@@ -61,7 +77,7 @@ elf_expect() {
   esac
 }
 
-# 架构自检优先于 docker 检查：在没有 docker 的 armv7 板子上也能先确认支持。
+# 架构自检优先于 docker 检查：没有 docker 的 armv7 板子也能先确认支持。
 MACHINE=${JDN_UNAME:-$(uname -m)}
 if [ "${1:-}" = "--print-arch" ]; then
   a=""; rc=0
@@ -81,7 +97,7 @@ while [ $# -gt 0 ]; do
     --ip)     shift; IP=${1:?--ip 需要参数} ;;
     --iface)  shift; IFACE=${1:?--iface 需要参数} ;;
     --base)   shift; BASE=${1:?--base 需要参数} ;;
-    -h|--help) awk 'NR>1{ if ($0 ~ /^# ={5,}/) exit; if ($0 ~ /^#/) print }' "$0"; exit 0 ;;
+    -h|--help) awk 'NR>2{ if ($0 ~ /^# ={5,}/) exit; if ($0 ~ /^#/) print }' "$0"; exit 0 ;;
     *) die "未知参数：$1" ;;
   esac
   shift
@@ -95,7 +111,8 @@ for arch in $ARCHS; do
     [ -x "bin/$name" ] || die "缺少 bin/$name（仓库应同时包含 amd64、arm64、armv7 三套二进制）"
   done
 done
-[ -f arch-exec.sh ] && [ -f entrypoint.sh ] && [ -f Dockerfile ] || die "构建上下文缺少 arch-exec.sh、entrypoint.sh 或 Dockerfile"
+[ -f arch-exec.sh ] && [ -f entrypoint.sh ] && [ -f entrypoint-multi-nic.sh ] && [ -f Dockerfile ] \
+  || die "构建上下文缺少 arch-exec.sh、entrypoint.sh、entrypoint-multi-nic.sh 或 Dockerfile"
 
 # ---------------------------------------------------------------- 架构
 # 镜像同时带三套程序，启动时自动选择；这里只校验三套文件的 ELF 类别与 e_machine，
@@ -118,8 +135,8 @@ for arch in $ARCHS; do
   done
 done
 log "本机架构：$HOST_ARCH（镜像同时包含 $ARCHS，运行期自动选择）"
-# 版本号跟着包里的二进制走，避免「包是 3.0.2、镜像却打了 1.0.0」的漂移。
-TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.2)}
+# 版本号跟着包里的二进制走，避免「包是 3.0.3、镜像却打了 1.0.0」的漂移。
+TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.3)}
 
 # 节点 3.0 最低内存要求：2 GB（Chromium + OpenVPN + worker）。
 if [ -r /proc/meminfo ]; then
@@ -224,17 +241,39 @@ if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then
   docker rm -f "$NAME" >/dev/null
 fi
 
+if [ "$JDN_SIGN_ENABLED" != "0" ] && [ -z "$JDN_SIGN_TOKEN" ] && [ -z "$JDN_SIGN_TOKEN_FILE" ]; then
+  warn "未设置 JDN_SIGN_TOKEN；签名 sidecar 会跳过启动（需要签名时写入 .env 后重新执行）"
+fi
+
+# .env 里的运行参数（含签名 token）通过 --env-file 传入，不打印；命令行只放固定项。
+ENV_FILE_ARGS=""
+if [ -f .env ]; then
+  ENV_FILE_ARGS="--env-file .env"
+fi
+SIGN_ENV_ARGS=""
+if [ -n "$JDN_SIGN_TOKEN" ]; then
+  export JDN_SIGN_TOKEN
+  SIGN_ENV_ARGS="$SIGN_ENV_ARGS -e JDN_SIGN_TOKEN"
+fi
+if [ -n "$JDN_SIGN_TOKEN_FILE" ]; then
+  export JDN_SIGN_TOKEN_FILE
+  SIGN_ENV_ARGS="$SIGN_ENV_ARGS -e JDN_SIGN_TOKEN_FILE"
+fi
+
 log "启动容器 $NAME（host 网络，出口 mv0 = $IP）"
 docker run -d \
   --name "$NAME" \
   --network host \
   --privileged \
+  $ENV_FILE_ARGS \
   -e PARENT_IFACE="$IFACE" \
   -e MV_IP="$IP" \
   -e MV_GATEWAY="$GATEWAY" \
   -e MV_PREFIX="$PREFIX" \
   -e JDN_IFACE=mv0 \
   -e JDN_DATA=/data \
+  -e JDN_SIGN_ENABLED="$JDN_SIGN_ENABLED" \
+  $SIGN_ENV_ARGS \
   -v "$VOLUME:/data" \
   --restart unless-stopped \
   "$IMAGE:$TAG" >/dev/null

@@ -1,0 +1,28 @@
+{
+  "version": "3.0.3",
+  "min_from": "3.0.0",
+  "notes": "节点 3.0.3：签名组件源码内嵌进 jdn 二进制（启动时释放并托管，签名组件仍为 0.4.5）；旧测试节点一键升级后自动迁移签名；修复 armv7 构建；平台 API 一键升级契约不变。",
+  "binaries": {
+    "linux/amd64": {
+      "url": "",
+      "sha256": "c4b5bc6a99e50550bcbf17117e4ca54aa4762161873b6b29735438a017305f3c",
+      "size": 15728802
+    },
+    "linux/arm64": {
+      "url": "",
+      "sha256": "58ec2c7556132fec8eae1a994e3cd9e51977f360da3f60a9767a30b0ccfe8e91",
+      "size": 15138978
+    },
+    "linux/armv7": {
+      "url": "",
+      "sha256": "f0d4f9f9b90a79f18fd9451c59ac6b94cba3c18dde43c1a593a6ade6aeff74e9",
+      "size": 15335586
+    }
+  },
+  "signing": {
+    "version": "0.4.5",
+    "url": "https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/signing-bundle-0.4.5.tar.gz",
+    "sha256": "4ad90f4a3f82911f9d8a8c347e29dd647bbb472cb79037709f63ae2f0c9013ac",
+    "size": 2223890
+  }
+}

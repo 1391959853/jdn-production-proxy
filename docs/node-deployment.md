@@ -31,13 +31,13 @@
 
 ### 2.1 方式一：compose 直接填
 
-把 README 或仓库根目录 `compose.yaml` 中的 compose 代码整体粘进 Compose 项目的 YAML 输入框；在节点机器上进入仓库目录后直接执行：
+把仓库根目录 `compose.yaml` 的内容整体粘进 Compose 项目的 YAML 输入框；在节点机器上进入仓库目录后直接执行：
 
 ```bash
 sudo docker compose up -d
 ```
 
-`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v3.0.2` 发布包，取出 amd64/arm64/armv7 三套 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>`、`arch-exec.sh` 和 `entrypoint.sh` 打进镜像。镜像同时含三套二进制，容器启动时由 `jdn-arch` 按 `uname -m` 自动选择，不依赖 `TARGETARCH`。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/`、`arch-exec.sh` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
+`compose.yaml` 内联了 Dockerfile，构建时通过仓库链接（默认经 `ghproxy.q114.top`，可用 `JDN_REPO` 覆盖）下载 `v3.0.3` 发布包，取出 amd64/arm64/armv7 三套 `bin/jdn-linux-<arch>`、`bin/jdn-boot-linux-<arch>`、`arch-exec.sh` 和 `entrypoint.sh` 打进镜像。镜像同时含三套二进制，容器启动时由 `jdn-arch` 按 `uname -m` 自动选择，不依赖 `TARGETARCH`。要求 Docker Compose v2.17+、能访问仓库链接；基础镜像默认走国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`（可用 `BASE=...` 换成本机已有或其他可用镜像）；apk 包源默认华为云 `mirrors.huaweicloud.com`（可用 `APK_MIRROR=...` 换其他 Alpine 镜像域名）。如果节点机器上的构建目录里也有仓库的 `bin/`、`arch-exec.sh` 和 `entrypoint.sh`，构建会直接使用本地文件，不再下载发布包；只粘贴 compose 文件时才会从仓库链接下载，下载带重试并会回退 GitHub 直连。部署后打开 `http://<节点机器IP>:8088`。
 
 ### 2.2 方式二：拉取仓库后一键部署
 
@@ -83,6 +83,16 @@ sudo ./deploy.sh --down                  # 停止并移除容器（数据保留�
 sudo ./build.sh
 ```
 
+### 2.4 可选部署模式
+
+- **多网口多容器**：一台机器运行 A、B 两个节点容器，分别从两张物理网卡出网。在 `.env` 设置 `JDN_SIGN_TOKEN` 后执行 `sudo ./deploy.sh --multi`；脚本会自动探测默认路由网卡和另一张已启用且有 IPv4 的物理网卡。`--iface-a`、`--iface-b`、`--ip-a`、`--ip-b` 可覆盖自动选择。停止用 `sudo ./deploy.sh --multi --down`。
+- **单容器多网口**：`sudo docker compose -f compose.multi-nic.yaml up -d --build`。使用 host 网络，自动探测宿主物理网卡供签名 sidecar 按账号选择出口。
+- 多网口多容器与默认单容器使用同一组宿主端口，不要同时启动。
+
+### 2.5 本地签名 sidecar
+
+3.0.3 起签名源码内嵌在 `jdn` 二进制中。设置 `JDN_SIGN_TOKEN` 后，worker 会把签名源码释放到 `/data/signing` 并在 `18089` 启动，接口使用 Bearer 鉴权；不设置 token 时普通节点功能不受影响，sidecar 会跳过启动。
+
 ## 3. 启动后接入中心
 
 1. 浏览器打开终端打印的地址（`http://<节点IP>:8088`），记下页面上的**设备码**和**设备公钥**。
@@ -113,6 +123,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 - 首次部署 3.0 仍需手动执行一次 `sudo ./deploy.sh`（或 compose 重建）；之后升级只替换 worker，不重建镜像与容器，`/data` 身份、配置与浏览器登录态保留。
 - 版本目录 `/data/bin/versions/<version>-<sha12>/`，`current` / `previous` 原子切换；新版本连续 2 次启动失败自动回滚，运行期健康检查失败只重启当前版本。
 - `POST /agent/upgrade` 使用节点 Agent 凭据，只接受中心 `api_base_url` 同源的 `/api/node-upgrade/artifact/<version>/<arch>`；暂存后 worker 以退出码 `75` 退出，由 `jdn-boot` 切换并重启。3.0 基座暂未启用 Ed25519 清单签名。
+- 平台仍可按原约定分别升级 worker 与签名组件；签名组件保持 0.4.5 版本。
 
 ## 5. 出问题怎么办
 
@@ -129,6 +140,7 @@ docker exec jdn-node /usr/local/bin/jdn status   # 查看节点内部状态
 | 拉取基础镜像失败（`401 Unauthorized`、IPv6 `connection reset` 等） | 默认基础镜像为国内 IPv4 镜像 `docker.m.daocloud.io/library/alpine:3.20`；仍失败时用 `BASE=<可用镜像>` 指定本机已有或可访问的镜像 |
 | 构建时 apk 拉包很慢、超时或失败 | 默认已切到 `mirrors.huaweicloud.com`（chromium 包约 113 MB，需要下载一会儿）；仍慢或失败时用 `APK_MIRROR=<Alpine 镜像域名>` 换源，或检查节点到该镜像源的网络（可换 `BASE` 用其他基础镜像） |
 | 构建停在第 7 步或提示下载发布包失败 | 构建目录有 `bin/` 和 `entrypoint.sh` 时会直接用本地文件；只粘贴 compose 时需要能访问 `JDN_REPO`，可用 `JDN_REPO=<可用的 GitHub 代理前缀>` 换源。下载已带重试、完整性校验和 GitHub 直连回退 |
+| 签名 sidecar 没启动 | 检查 `.env` 或 Compose 环境变量中是否设置了 `JDN_SIGN_TOKEN` |
 
 如果日志里没有线索，把 `docker logs jdn-node` 的输出发给管理员排查。
 
