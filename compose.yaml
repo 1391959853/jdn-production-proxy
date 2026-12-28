@@ -4,7 +4,7 @@
 #     sudo docker compose up -d
 #
 # 构建阶段若当前目录有 bin/、arch-exec.sh、entrypoint.sh 与 Dockerfile 会直接使用；
-# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.3
+# 否则经环境变量 JDN_REPO 指定的仓库链接（默认走代理前缀 ghproxy.q114.top）下载 v3.0.9
 # 发布包，从包里取出 amd64/arm64/armv7 三套 jdn/jdn-boot、arch-exec.sh 和 entrypoint.sh
 # 打进镜像；本机无需 Go。容器启动时由 jdn-arch 按 uname -m 自动选架构。
 # armv7 为 32 位 ARM（GOARM=7，armv7l / armv8l 适用），ARMv6 及以下不支持。
@@ -16,8 +16,8 @@
 # sudo ./deploy.sh。多网口多容器用 sudo ./deploy.sh --multi。
 # 资源要求：节点主机至少 2 GB 内存（Chromium + OpenVPN + worker 同时运行）。
 #
-# 本地签名 sidecar：镜像已安装 Python/Node/Chromium/Xvfb；设置 JDN_SIGN_TOKEN 后
-# worker 会把内嵌的签名源码释放到 /data/signing 并在 18089 启动，不设置则跳过启动。
+# 本地签名 sidecar：镜像应安装 Python/Node/Chromium/Xvfb。worker 3.0.5+ 会优先用
+# JDN_SIGN_TOKEN；未配置时自动复用节点 Agent 凭据，在 18089 启动内嵌签名组件。
 
 name: jdn-node
 
@@ -29,14 +29,14 @@ services:
         BASE: ${BASE:-docker.m.daocloud.io/library/alpine:3.20}
         APK_MIRROR: ${APK_MIRROR:-mirrors.huaweicloud.com}
         JDN_REPO: ${JDN_REPO:-https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy}
-        JDN_VERSION: ${JDN_VERSION:-3.0.3}
+        JDN_VERSION: ${JDN_VERSION:-3.0.9}
       dockerfile_inline: |
         ARG BASE=docker.m.daocloud.io/library/alpine:3.20
         FROM $${BASE}
 
         ARG APK_MIRROR=mirrors.huaweicloud.com
         ARG JDN_REPO=https://ghproxy.q114.top/https://github.com/1391959853/jdn-production-proxy
-        ARG JDN_VERSION=3.0.3
+        ARG JDN_VERSION=3.0.9
 
         LABEL org.opencontainers.image.title="jdn-node" \
               org.opencontainers.image.description="节点：转发 + 浏览器 + 心跳 + 看门狗 + 本地签名 sidecar" \
@@ -131,7 +131,7 @@ services:
               fi
 
         ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-    image: jdn-node:3.0.3
+    image: jdn-node:3.0.9
     container_name: jdn-node
     pull_policy: build
     restart: unless-stopped
@@ -159,7 +159,7 @@ services:
       # 可选转发目标白名单（逗号分隔 host:port；留空用节点默认白名单）
       JDN_FORWARD_ALLOWLIST: ${JDN_FORWARD_ALLOWLIST:-}
 
-      # 本地签名 sidecar（可选）；不设置 token 时 worker 跳过启动
+      # 本地签名 sidecar（可选）；3.0.5+ 未设置 token 时用节点 Agent 凭据启动
       JDN_SIGN_ENABLED: ${JDN_SIGN_ENABLED:-1}
       JDN_SIGN_TOKEN: ${JDN_SIGN_TOKEN:-}
       JDN_SIGN_HOST: ${JDN_SIGN_HOST:-::}

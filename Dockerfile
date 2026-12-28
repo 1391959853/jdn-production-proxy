@@ -1,5 +1,5 @@
 # =============================================================================
-# jdn 节点容器（3.0.3：正式节点 + 内嵌签名/加密工具组件）
+# jdn 节点容器（3.0.9：正式节点 + 内嵌签名/加密工具组件）
 #
 #   一个容器内运行：
 #     jdn-boot  稳定启动器（容器 PID1，不参与一键升级）
@@ -22,8 +22,8 @@ ARG BASE=docker.m.daocloud.io/library/alpine:3.20
 FROM ${BASE}
 
 LABEL org.opencontainers.image.title="jdn-node" \
-      org.opencontainers.image.description="节点 3.0.3：稳定启动器 + 可替换 worker + 内嵌签名工具组件（无 Runner/业务脚本库）" \
-      org.opencontainers.image.version="3.0.3"
+      org.opencontainers.image.description="节点 3.0.9：稳定启动器 + 可替换 worker + 内嵌签名工具组件（无 Runner/业务脚本库）" \
+      org.opencontainers.image.version="3.0.9"
 
 # iproute2：可选 mv0 出口网卡；ca-certificates/curl：健康检查与 HTTPS 心跳。
 # chromium：远程浏览器运行环境；openvpn：控制网段 VPN 客户端。

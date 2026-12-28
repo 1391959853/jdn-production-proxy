@@ -197,7 +197,7 @@ for arch in $ARCHS; do
 done
 log "本机架构：$HOST_ARCH（镜像同时包含 $ARCHS，运行期自动选择）"
 # 版本号跟着包里的二进制走，避免「包是 3.0.3、镜像却打了 1.0.0」的漂移。
-TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.3)}
+TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.9)}
 
 # 节点 3.0 最低内存要求：2 GB（Chromium + OpenVPN + worker）。
 if [ -r /proc/meminfo ]; then

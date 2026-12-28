@@ -1,6 +1,6 @@
 #!/bin/sh
 # =============================================================================
-# jdn 节点多网口多容器一键部署（正式节点 3.0.3 + 本地签名组件）
+# jdn 节点多网口多容器一键部署（正式节点 3.0.9 + 本地签名组件）
 #
 #   sudo ./build-multi.sh              只构建镜像
 #   sudo ./build-multi.sh --run        构建并起两个容器（出口网卡自动探测）
@@ -456,7 +456,7 @@ for arch in $ARCHS; do
   done
 done
 log "本机架构：$HOST_ARCH（镜像同时包含 $ARCHS，运行期自动选择）"
-TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.3)}
+TAG=${TAG:-$(./bin/jdn-linux-$HOST_ARCH version 2>/dev/null || echo 3.0.9)}
 
 # 两个节点各自带 Chromium + Xvfb + 签名服务，建议至少 8 GB。
 if [ -r /proc/meminfo ]; then

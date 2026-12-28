@@ -1,4 +1,7 @@
-# JDN 节点 Windows 版（v3.0.3）
+# JDN 节点 Windows 版（v3.0.9）
+
+> 本次 3.0.9 发布只重建了 Linux 三架构 worker；Windows 二进制未随本轮构建。
+> 本发布仓 `dist/` 中的 Windows 包仍是历史 3.0.3，不是 3.0.9。
 
 ## 支持的系统架构
 

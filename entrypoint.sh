@@ -15,6 +15,9 @@
 # =============================================================================
 set -eu
 
+# 生产节点禁止写 core dump，防止进程崩溃生成 GB 级 core 占满 eMMC。
+ulimit -c 0 2>/dev/null || true
+
 log() { echo "[entry] $*"; }
 
 # 允许在 compose 中通过 command 选择入口脚本（Docker 会把 command 作为参数

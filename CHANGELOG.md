@@ -1,5 +1,81 @@
 # 节点变更记录
 
+## 3.0.9 — 2026-12-28
+
+- 限制节点进程组生成 core dump：默认 `RLIMIT_CORE=0`，可用 `JDN_CORE_LIMIT_MB`
+  调整；容器入口同时执行 `ulimit -c 0`，防止进程崩溃写出 GB 级 core 占满 eMMC。
+- worker 启动时清理历史遗留的 `/core`、`/data/core` 及 `/data/signing`、`/app`、
+  `/tmp`、`/root` 顶层 `core`/`core.<pid>` 普通文件；不跟随符号链接，不删除同名目录。
+- 新增 `GET /agent/storage`（节点 Agent 凭据）：上报节点数据目录和容器根文件系统容量/
+  占用，便于核对 arm64 节点 eMMC 水位。
+- 三架构 worker 与 `jdn-boot` 同步到 3.0.9；签名组件仍为 0.4.9，生产 8/8 节点已升级
+  并确认 arm64 根目录历史 `core` 已清除。
+
+## 3.0.7 — 2026-12-27
+
+- 新增节点本机出口探测接口 `POST /agent/egress/probe`（节点 Agent 凭据）：
+  中心 API 的“节点出口检测”改为调用该接口，不再在中心执行
+  `node_egress_probe.py`，也不再把心跳自报出口当作回退结果。
+- 配合新红线：签名、换票、出口探测等辅助脚本/侧车只在节点运行；中心 Runner
+  缺节点签名配置、签名 sidecar 版本不匹配或不可达时硬失败，不执行中心本地实现。
+  中心自动校版把节点 worker 升到匹配版本；3.0.7 继续内嵌签名组件 0.4.9。
+
+## 3.0.6 — 2026-12-27
+
+- 旧镜像（如 3.0.0）只替换 worker 时缺少签名运行时；3.0.6 启动时会检查
+  `python3`/`node`/`Xvfb`/`chromium` 与 Python 依赖，缺失则在后台用节点的 Alpine
+  `apk` 自动补齐（`python3`、`py3-requests`、`py3-prettytable`、`nodejs`、`xvfb`、
+  `font-freefont`、`font-noto`、`libssl3`、`chromium-swiftshader`）。签名看门狗在
+  依赖就绪后自动启动，不阻塞节点启动和心跳。可用 `JDN_SIGN_BOOTSTRAP_DEPS=0` 关闭。
+- 生产 8/8 节点已升级到 3.0.6 且在线 healthy，全部节点的签名 sidecar 均为 0.4.9；
+  普通节点使用节点 Agent 凭据，A/B 测试节点继续使用显式签名 token 和物理网卡。
+
+## 3.0.5 — 2026-12-27
+
+- 普通节点不再要求手工在容器环境注入 `JDN_SIGN_TOKEN`：worker 在未配置 token 时
+  自动复用已接入节点的 Agent 凭据启动内嵌签名 0.4.9，bind `0.0.0.0`；未显式配置
+  签名网卡时使用节点的 `MV_IFACE`/`JDN_IFACE`（默认 `mv0`），供签名与换票走同一
+  节点出口。
+- 中心 Runner 对所有生产批次改为走绑定节点签名：普通 CK 用 claim 里的节点地址和
+  Agent 凭据推导签名 sidecar 配置，测试 CK 继续走显式测试映射；签名网关缺失或不可用
+  时整批失败关闭，不再回退中心签名。
+
+## 3.0.4 — 2026-12-27
+
+- Worker 内嵌签名组件升级到 0.4.9：修复 JDLite 把 32 位 `ept_pin` 放进
+  `pt_pin` 字段导致的账号归属误判，`/v1/jskey/refresh` 对外返回请求里的账号
+  `pt_pin`。
+- 该修复随 worker 3.0.4 下发到所有节点；原本未启用签名 sidecar 的节点仍需
+  `JDN_SIGN_TOKEN` 才会实际启动签名服务。
+- 2026-12-27 14:16 CST 生产 8/8 节点已升级到 3.0.4 且在线 healthy；A/B
+  外部签名 sidecar 为 0.4.9。升级走中心清单/缓存，未改 GitHub 发布分支。
+
+## 签名组件 0.4.9 — 2026-12-27
+
+- 节点换票接口对外返回请求里的账号 `pt_pin`，不再把 JDLite 响应 `pt_pin`
+  字段里的 32 位 `ept_pin` 透传给调用方，避免 API/调用方把 `ept_pin` 当成另一个
+  账号再判一次不一致。`ept_pin` 仍通过独立字段返回。
+
+## 签名组件 0.4.8 — 2026-12-27
+
+- JDLite `ptLogin` 会把 32 位 `ept_pin` 放在 `pt_pin` 字段里返回；节点不再把这个
+  值当成账号 `pt_pin` 做归属判断，改为由同一出口的 `islogin` 复核最终确认。
+  这样 `jd_vWLjBHuFeyMR` 这类 32 位 `ept_pin` 账号不会被误报“票属于别的账号”。
+- 真正的其它账号 pin（例如 `jd_other`）仍会在 `islogin` 前被直接拒绝。
+
+## 签名组件 0.4.7 — 2026-12-27
+
+- 换票返回的 `pt_pin` 与当前 CK 不一致时，错误信息带上京东实际返回的 `pt_pin`
+  和当前 CK 的期望 `pin`，方便判断是否把另一个京东号的 `wskey/pin_hash` 贴到了
+  当前 CK；仍不返回 `pt_key`。换票逻辑不变。
+
+## 签名组件 0.4.6 — 2026-12-27
+
+- **换票整条链下沉到节点**：新增 `POST /v1/jskey/refresh`（`signers.jskey_refresh`）。节点在本机经 `egress_iface` 对应网卡代理执行 `wmHome → newUserInfo → ptLogin`，可选 `islogin` 复核后只把换出的 `pt_key` 返回给调用方；节点未启用网卡代理时直接失败，没有直连兜底。
+- 测试签名批次（Runner 注入 `JDN_SIGN_NODE_URL/TOKEN/IFACE`）的自动换票改走该接口；中心的 `ck_renew.py` 在测试模式只发一次本地签名网关请求，不再生成换票请求或做中心侧 `islogin`。
+- 测试签名节点的 CK 提交校验（API `runCKProbe`）在配置了 `JDN_SIGN_NODE_TEST_ENDPOINTS` 时直接调用该接口，不再启动中心 `ck_pair_probe.py` 子进程；没有该映射的普通节点保留原路径。
+- 签名组件版本 0.4.6；worker 版本仍为 3.0.3。
+
 ## 3.0.3 — 2026-12-26
 
 - **签名组件源码内嵌进 `jdn` 二进制**：`signing/node_service`、`signing/jdoook`、`signing/tools` 与 `VERSION` 通过 `go:embed` 编入 worker；启动时释放到数据目录（旧镜像复用并逐文件覆盖 `/app/signing`），由 worker 看门狗托管 Python 签名服务。镜像不再单独 `COPY signing/`。

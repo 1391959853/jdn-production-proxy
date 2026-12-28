@@ -1,4 +1,4 @@
-# JDN 节点可选部署：多网口多容器（正式节点 3.0.3 + 本地签名/加密/二次混淆组件）
+# JDN 节点可选部署：多网口多容器（正式节点 3.0.9 + 本地签名/加密/二次混淆组件）
 #
 # 默认部署仍为单容器单网口（compose.yaml / sudo ./deploy.sh）。
 # 本文件用于“每张物理网卡一个节点容器”的场景，一键入口：
@@ -49,7 +49,7 @@ x-env: &node-env
 services:
   node-a:
     build: *node-build
-    image: ${IMAGE:-jdn-node-sign-test}:${TAG:-3.0.3}
+    image: ${IMAGE:-jdn-node-sign-test}:${TAG:-3.0.9}
     container_name: jdn-node-sign-test-a
     restart: unless-stopped
     stop_grace_period: 45s
@@ -78,7 +78,7 @@ services:
 
   node-b:
     build: *node-build
-    image: ${IMAGE:-jdn-node-sign-test}:${TAG:-3.0.3}
+    image: ${IMAGE:-jdn-node-sign-test}:${TAG:-3.0.9}
     container_name: jdn-node-sign-test-b
     restart: unless-stopped
     stop_grace_period: 45s
