@@ -145,6 +145,7 @@ services:
       JDN_ADDR: ":8088"
       JDN_IFACE: mv0
       TZ: Asia/Shanghai
+      JDN_CORE_LIMIT_MB: ${JDN_CORE_LIMIT_MB:-0}
 
       # 可选业务出口接口 mv0
       PARENT_IFACE: ${PARENT_IFACE:-}

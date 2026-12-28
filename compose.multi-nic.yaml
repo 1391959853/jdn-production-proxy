@@ -48,6 +48,7 @@ services:
       JDN_DATA: /data
       JDN_ADDR: ":8088"
       TZ: Asia/Shanghai
+      JDN_CORE_LIMIT_MB: ${JDN_CORE_LIMIT_MB:-0}
 
       # 多网口自动发现；留空自动探测，也可在 .env 填 enp2s0,enp3s0。
       JDN_MULTI_IFACES: ${JDN_MULTI_IFACES:-}

@@ -3,7 +3,8 @@
 节点部署包，自带可执行文件，无需安装 Go 或编译。默认部署是**单容器单网口**，部署后通过
 `http://<节点IP>:8088` 接入中心。
 
-3.0.9 起节点默认禁止生成 core dump（`RLIMIT_CORE=0`，可用 `JDN_CORE_LIMIT_MB` 覆盖），
+3.0.9 起节点默认禁止生成 core dump（`RLIMIT_CORE=0`，可在 `.env` 用
+`JDN_CORE_LIMIT_MB` 覆盖），
 启动时清理历史 core 文件；新增 `GET /agent/storage`（节点 Agent 凭据）上报数据目录和
 容器根文件系统容量/占用，便于核对 arm64 节点 eMMC 水位。
 

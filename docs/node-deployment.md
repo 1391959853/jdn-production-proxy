@@ -189,8 +189,9 @@ docker exec jdn-node /usr/local/bin/jdn status              # 节点内部状态
 ### 4.3 core 文件与磁盘水位（3.0.9）
 
 - worker 与 `jdn-boot` 默认把本进程及其子进程的 `RLIMIT_CORE` 设为 0，避免崩溃时写出
-  GB 级 core 文件；可用 `JDN_CORE_LIMIT_MB` 覆盖。容器入口也会先执行
-  `ulimit -c 0`，worker 启动后再按 `JDN_CORE_LIMIT_MB` 设置自身限制，默认值仍为 0。
+  GB 级 core 文件；可在 `.env` 用 `JDN_CORE_LIMIT_MB` 覆盖（compose 会透传到容器）。
+  容器入口也会先执行 `ulimit -c 0`，worker 启动后再按 `JDN_CORE_LIMIT_MB` 设置自身
+  限制，默认值仍为 0。
 - 启动时清理历史 core：worker 会删除 `/`、`/data`、`/data/signing`、`/app`、`/tmp`、
   `/root` 顶层名为 `core` 或 `core.<pid>` 的普通文件；只处理普通文件，不跟随符号链接，
   不删除同名目录。
