@@ -1,4 +1,4 @@
-# JDN 节点使用说明（3.0.9 / 签名 0.4.9）
+# JDN 节点使用说明（3.0.9 / 当前签名包 0.5.0）
 
 本节点部署包自带 Linux 三架构可执行文件，**不需要安装 Go，也不需要编译**。下面按
 「准备 → 部署 → 接入 → 日常维护 → 升级 → 排障」说明；更短的部署入口见仓库
@@ -118,8 +118,13 @@ sudo ./build.sh
 
 ### 2.5 本地签名 sidecar
 
-3.0.9 的签名组件版本是 **0.4.9**，源码已内嵌在 `jdn` 二进制中；worker 启动时释放到
-`/data/signing`，由 worker 看护并在 `18089` 启动。接口使用 Bearer 鉴权。
+3.0.9 worker 二进制内嵌签名组件 **0.4.9**，启动时释放到 `/data/signing`；中心当前
+升级清单的签名包为 **0.5.0**，节点空闲时由中心单独升级。接口使用 Bearer 鉴权。
+
+- **0.5.0 会话生命周期**：每个浏览器会话由独立 session guard 托管，Linux 使用
+  child subreaper 与独立进程组；中心 shim 通过租约续期，Runner/提交进程消失后
+  服务端在 TTL 到期时回收，避免 CDP 超时、Node 崩溃或 sidecar 被强杀后残留
+  Chromium 进程树。
 
 - **普通节点**：3.0.5 起即使 `.env` 没填 `JDN_SIGN_TOKEN`，worker 也会复用已接入节点的
   Agent 凭据启动内嵌签名。用 `./deploy.sh` 或 `./deploy.sh --multi` 时，脚本仍可能首次
@@ -160,7 +165,7 @@ docker exec jdn-node /usr/local/bin/jdn status              # 节点内部状态
 - **升级**：中心可自动校版；首次部署 3.0 基座仍需手动重建一次镜像。后续只替换 worker，
   不必重建容器，`/data` 身份、配置与浏览器登录态保留。
 - **检查版本**：`curl -fsS http://127.0.0.1:8088/healthz` 的 `version` 应为 `3.0.9`；
-  `curl -fsS http://127.0.0.1:18089/healthz` 的 `version` 应为 `0.4.9`。
+  `curl -fsS http://127.0.0.1:18089/healthz` 的 `version` 在中心完成自动升级后应为 `0.5.0`。
 
 ### 4.1 节点 3.0 基座
 
@@ -173,7 +178,8 @@ docker exec jdn-node /usr/local/bin/jdn status              # 节点内部状态
   `jdn-boot` 切换并重启。
 - 中心升级清单同时包含 worker 与签名组件；3.0.9 只接受匹配版本，较高版本不会降级，
   升级失败或版本不可用会使需要该节点的任务失败。
-- 签名组件可单独通过 `/v1/upgrade` 更新；当前内嵌版本为 0.4.9。
+- 签名组件可单独通过 `/v1/upgrade` 更新；3.0.9 二进制内嵌 0.4.9，当前中心签名包
+  为 0.5.0，实际版本以 `/healthz` 为准。
 
 ### 4.2 出口检测与换 IP
 
@@ -205,7 +211,7 @@ docker exec jdn-node /usr/local/bin/jdn status              # 节点内部状态
 实现、旧路径、兼容开关或降级。
 
 - `POST /agent/egress/probe` 负责出口实测。
-- 签名 sidecar 0.4.9 的 `POST /v1/jskey/refresh` 负责节点换票，CK 提交校验只在节点换票。
+- 签名 sidecar 的 `POST /v1/jskey/refresh` 负责节点换票，CK 提交校验只在节点换票。
 - 中心 Runner 对普通批次和测试批次都只走绑定节点签名网关；缺配置时不安装签名 shim，
   不启动任务。
 

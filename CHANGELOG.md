@@ -1,5 +1,29 @@
 # 节点变更记录
 
+## 签名组件 0.5.0 — 2026-12-30
+
+- 浏览器会话改为单所有者生命周期：每个会话由独立 `session guard` 托管 Node /
+  Chromium，Linux 使用 `PR_SET_CHILD_SUBREAPER` + 独立进程组；Chromium 不再
+  `detached`。CDP 卡死、Node 崩溃或 sidecar 被强杀时由 guard 清理整棵会话树，
+  不再依赖容器 PID1。
+- 会话增加服务端租约：创建时可带 `X-JDN-Session-Lease` / `X-JDN-Lease-Seconds` /
+  `X-JDN-Max-Lifetime`，中心 shim 定时调用会话租约接口续期；中心失联后 TTL 到期
+  由节点自行回收。
+- DELETE 只有 guard 确认会话进程树清理完成才返回成功；`closing` /
+  `cleanup_failed` 仍占节点会话容量，存在清理失败会话时拒绝创建新会话。启动时
+  清理上一代 guard 和 0.4.x 遗留的浏览器进程。
+- 中心 shim 在 404/504/timeout 时仍会停止续租并尝试 DELETE，不再无条件 untrack；
+  新 shim 默认要求节点具备租约能力，滚动升级顺序为先节点、后中心。
+- 生产中心与 8 台在线节点已更新到 0.5.0；离线节点恢复后由中心自动补升。
+
+## 签名组件 0.4.10 — 2026-12-28
+
+- JA4 客户端补 TLS 1.2 的 ECDHE+AEAD 握手（含 0xC030、0xC02F、0xCCA8），
+  实现 TLS 1.2 PRF、EMS、NewSessionTicket、ALPN 和 TLS 1.2 AEAD 记录层，
+  修复会场页面因服务端选择 `0xC030` 而抛“服务器选了不支持的套件”。
+- 京融捕鱼 WebGL 启动参数补 `--disable-vulkan-surface`，避免 Xvfb 下
+  SwANGLE/EGL 初始化失败导致 `Page.enable` CDP 超时。
+
 ## 3.0.9 — 2026-12-28
 
 - 限制节点进程组生成 core dump：默认 `RLIMIT_CORE=0`，可用 `JDN_CORE_LIMIT_MB`

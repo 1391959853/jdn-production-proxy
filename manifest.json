@@ -1,7 +1,7 @@
 {
   "version": "3.0.9",
   "min_from": "3.0.0",
-  "notes": "节点 3.0.9：限制 core dump（默认 RLIMIT_CORE=0，可用 JDN_CORE_LIMIT_MB 配置），启动时清理历史 /core、/data/core 及签名工作目录 core 文件；新增 /agent/storage 上报数据目录与根文件系统容量/占用，便于核对 arm64 eMMC 水位。签名版本仍为 0.4.9。",
+  "notes": "节点 3.0.9；签名组件 0.5.0：每会话 session guard + 服务端租约，修复 CDP 超时/Node 崩溃后 Chromium 进程树残留与容器 PID1 不回收僵尸。",
   "binaries": {
     "linux/amd64": {
       "url": "",
@@ -20,9 +20,9 @@
     }
   },
   "signing": {
-    "version": "0.4.9",
-    "url": "https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/signing-bundle-0.4.9.tar.gz",
-    "sha256": "994c9b9025522b5f6283d247e9f5230db412bc5d36e4de0156652d97e2dda6d5",
-    "size": 2228872
+    "version": "0.5.0",
+    "url": "https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/signing-bundle-0.5.0.tar.gz",
+    "sha256": "848e774f8f609636e6731172fa0ee4dd0360379c9d8ea9bf6b7d4fc228c22aeb",
+    "size": 2239818
   }
 }
