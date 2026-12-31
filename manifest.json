@@ -1,7 +1,7 @@
 {
   "version": "3.0.9",
   "min_from": "3.0.0",
-  "notes": "节点 3.0.9；签名组件 0.5.0：每会话 session guard + 服务端租约，修复 CDP 超时/Node 崩溃后 Chromium 进程树残留与容器 PID1 不回收僵尸。",
+  "notes": "节点 3.0.9；签名组件 0.5.3：清理未确认的浏览器会话自动重试并接管残留进程，不再永久拒绝新会话。",
   "binaries": {
     "linux/amd64": {
       "url": "",
@@ -20,9 +20,9 @@
     }
   },
   "signing": {
-    "version": "0.5.0",
-    "url": "https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/signing-bundle-0.5.0.tar.gz",
-    "sha256": "848e774f8f609636e6731172fa0ee4dd0360379c9d8ea9bf6b7d4fc228c22aeb",
-    "size": 2239818
+    "version": "0.5.3",
+    "url": "https://raw.githubusercontent.com/1391959853/jdn-production-proxy/main/signing-bundle-0.5.3.tar.gz",
+    "sha256": "8872acb5daac528f97f434ce59d99dbb1922ba832cfdc0412aaea000e45862b3",
+    "size": 2241028
   }
 }

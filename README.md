@@ -8,9 +8,10 @@
 启动时清理历史 core 文件；新增 `GET /agent/storage`（节点 Agent 凭据）上报数据目录和
 容器根文件系统容量/占用，便于核对 arm64 节点 eMMC 水位。
 
-中心升级清单当前签名包为 0.5.0；3.0.9 worker 二进制内嵌签名组件 0.4.9，节点空闲时
-会单独升级。0.5.0 为每个浏览器会话增加 session guard 和服务端租约，修复 CDP 超时、
-Node 崩溃或 sidecar 被强杀后 Chromium 进程树残留的问题。
+中心升级清单当前签名包为 0.5.3；3.0.9 worker 二进制内嵌签名组件 0.4.9，节点空闲时
+会单独升级。0.5.3 修复清理未确认的浏览器会话导致节点永久拒绝新会话的问题：
+清理失败按 5/10/20/40/60 秒退避自动重试，guard 超时或异常退出后由 sidecar 接管
+清理残留进程，关闭超时默认提高到 15 秒。
 
 ## 环境要求
 
@@ -29,7 +30,7 @@ Node 崩溃或 sidecar 被强杀后 Chromium 进程树残留的问题。
 - worker 3.0.7+ 提供 `POST /agent/egress/probe`，由节点本机并发测公网 IPv4/IPv6；
   中心 API 只调用该接口，不再执行 `node_egress_probe.py`。
 - 签名 sidecar 提供 `POST /v1/jskey/refresh`，CK 提交校验只在节点换票；当前中心
-  签名包 0.5.0 提供会话 guard 与租约生命周期。
+  签名包 0.5.3 提供会话 guard、租约生命周期与清理失败自动恢复。
 - 中心自动把节点校到清单匹配版本：低于匹配版本自动升级，等待升级的 pending
   批次不算运行中；高版本不匹配或升级失败时任务失败。
 
@@ -125,7 +126,7 @@ sudo docker compose -f compose.multi-nic.yaml up -d --build
 - 容器自动重启；升级只替换 worker，不重建镜像，保留 `/data` 中的身份和配置。
 - 升级失败自动回滚；状态和版本目录都在 `/data` 下。
 - 签名 sidecar 由 worker 托管，接口使用 Bearer 鉴权；3.0.9 二进制内嵌 0.4.9，
-  中心当前签名包为 0.5.0，节点空闲时会单独升级；
+  中心当前签名包为 0.5.3，节点空闲时会单独升级；
   普通节点使用节点 Agent 凭据，A/B 测试节点仍按 `JDN_SIGN_NODE_TEST_ENDPOINTS` 使用
   显式签名 token 和物理网卡。
 - 3.0.9 起默认不写 core dump，并在 worker 启动时清理历史 core；`GET /agent/storage`

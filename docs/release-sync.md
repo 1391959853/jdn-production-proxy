@@ -68,7 +68,7 @@
 - 复制 `bin/jdn-linux-{amd64,arm64,armv7}` 与 `bin/jdn-boot-linux-{amd64,arm64,armv7}`，
   同时复制 `bin/SHA256SUMS.txt`。
 - 用当前签名组件版本复制 `signing-bundle-<ver>.tar.gz` 及 `.sha256`。当前发布为
-  `0.5.0`；不要使用旧版本的签名包名或旧哈希。
+  `0.5.3`；不要使用旧版本的签名包名或旧哈希。
 - `manifest.json` 必改：
   - `version` 为节点版本；
   - `notes` 写本轮新增能力与红线，不要保留上一版说明；
