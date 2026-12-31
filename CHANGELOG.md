@@ -12,6 +12,8 @@
   guard 的优雅窗口、进程树清理和临时 profile 删除。
 - 回归测试：guard 已死亡但残留进程仍在的 `cleanup_failed` 事务由 create/sweep
   自动恢复；持续清理失败时仍拒绝新会话并继续重试。
+- 生产中心与 9 台在线节点已更新到 0.5.3；`node_415b60c2b1641f2c` 的清理失败
+  会话在升级重启时清除，全部节点 healthz 恢复为 `browser_cleanup_failed=0`。
 
 ## 签名组件 0.5.2 — 2026-12-31
 
