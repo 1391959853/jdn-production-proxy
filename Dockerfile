@@ -1,9 +1,9 @@
 # =============================================================================
-# jdn 节点容器（3.0.9：正式节点 + 内嵌签名/加密工具组件）
+# jdn 节点容器（3.1.0：正式节点 + 内嵌签名/加密工具组件）
 #
 #   一个容器内运行：
 #     jdn-boot  稳定启动器（容器 PID1，不参与一键升级）
-#     jdn       worker：转发（与本地页/Agent/浏览器同端口）、浏览器控制、心跳、看门狗
+#     jdn       worker：转发（与 Agent/浏览器同端口）、浏览器控制、心跳、看门狗
 #     chromium  由 jdn worker 看门狗拉起，仅监听 127.0.0.1 的 CDP 端口
 #     openvpn   由 jdn worker 看门狗拉起，只安装配置里的控制网段路由
 #     签名组件  签名源码内嵌在 jdn 二进制里，由 worker 释放到 /data/signing 并托管
@@ -16,16 +16,16 @@
 #   无法拉取 docker/dockerfile 前端镜像（401），命令全用内置语法即可。
 #
 #   不含 Runner、业务脚本库、任务领取/执行。默认国内镜像 docker.m.daocloud.io/library/alpine:3.20（仅 IPv4）；
-#   build.sh 会探测本机已有镜像并用 --build-arg BASE=... 传入。
+#     install.sh 会按候选顺序试拉基础镜像并用 --build-arg BASE=... 传入。
 # =============================================================================
 ARG BASE=docker.m.daocloud.io/library/alpine:3.20
 FROM ${BASE}
 
 LABEL org.opencontainers.image.title="jdn-node" \
-      org.opencontainers.image.description="节点 3.0.9：稳定启动器 + 可替换 worker + 内嵌签名工具组件（无 Runner/业务脚本库）" \
-      org.opencontainers.image.version="3.0.9"
+      org.opencontainers.image.description="节点 3.1.0：稳定启动器 + 可替换 worker + 内嵌签名工具组件（无 Runner/业务脚本库）" \
+      org.opencontainers.image.version="3.1.0"
 
-# iproute2：可选 mv0 出口网卡；ca-certificates/curl：健康检查与 HTTPS 心跳。
+# iproute2：macvlan 出口网卡（jdn，旧节点 mv0）；ca-certificates/curl：健康检查与 HTTPS 心跳。
 # chromium：远程浏览器运行环境；openvpn：控制网段 VPN 客户端。
 # Alpine 包源切到华为云镜像（dl-cdn.alpinelinux.org 国内常拉不动；
 # 阿里云对 apk 的 HTTP/1.1 下载限速明显，chromium 包大，构建会长时间没有输出）。
@@ -59,7 +59,6 @@ COPY bin/jdn-linux-armv7      /opt/jdn/armv7/jdn
 COPY bin/jdn-boot-linux-armv7 /opt/jdn/armv7/jdn-boot
 COPY arch-exec.sh             /usr/local/bin/jdn-arch
 COPY entrypoint.sh            /usr/local/bin/entrypoint.sh
-COPY entrypoint-multi-nic.sh  /usr/local/bin/entrypoint-multi-nic.sh
 
 RUN set -eu; \
     for spec in amd64:02:3e00 arm64:02:b700 armv7:01:2800; do \
@@ -77,7 +76,7 @@ RUN set -eu; \
     chmod 0755 /opt/jdn/amd64/jdn /opt/jdn/amd64/jdn-boot \
       /opt/jdn/arm64/jdn /opt/jdn/arm64/jdn-boot \
       /opt/jdn/armv7/jdn /opt/jdn/armv7/jdn-boot \
-      /usr/local/bin/jdn-arch /usr/local/bin/entrypoint.sh /usr/local/bin/entrypoint-multi-nic.sh \
+      /usr/local/bin/jdn-arch /usr/local/bin/entrypoint.sh \
  && ln -sf jdn-arch /usr/local/bin/jdn \
  && ln -sf jdn-arch /usr/local/bin/jdn-boot \
  && mkdir -p /data \

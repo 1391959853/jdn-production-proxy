@@ -1,7 +1,8 @@
-# JDN 节点 Windows 版（v3.0.9）
+# JDN 节点 Windows 版（v3.1.0）
 
-> 本次 3.0.9 发布只重建了 Linux 三架构 worker；Windows 二进制未随本轮构建。
-> 本发布仓 `dist/` 中的 Windows 包仍是历史 3.0.3，不是 3.0.9。
+> 3.1.0 已使用 Go 1.20.14 重建 Windows amd64 与 386 制品：
+> `dist/jdn-node-3.1.0-windows-amd64.zip`、`dist/jdn-node-3.1.0-windows-386.zip`。
+> 历史 3.0.3 包仍保留原名，不作为 3.1.0；真实 Windows 上的交互与组件仍需真机验证。
 
 ## 支持的系统架构
 

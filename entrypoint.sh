@@ -2,14 +2,14 @@
 # =============================================================================
 # 节点容器入口
 #
-# 形态：privileged；既支持原来的 host 网络 + mv0，也支持测试版的双容器 Docker
+# 形态：privileged；既支持原来的 host 网络 + mv0，也支持双容器 Docker
 # macvlan 网络（JDN_EGRESS_IFACE / JDN_EGRESS_IP / JDN_EGRESS_GATEWAY）。
 # 双容器模式下容器还会接一个管理网桥，本脚本会把 IPv4 默认路由固定到指定出口网卡，
 # 避免业务流量误走管理网桥。
 # 控制面流量走 OpenVPN（jdn 内部启动，route-nopull + 仅控制网段路由）；
 # 转发/浏览器等业务流量走节点默认路由（默认出口网卡、物理网卡或 mv0）。
 #
-# 本脚本准备可选的 mv0 或测试版容器 macvlan 出口，然后 exec jdn-boot（3.0 稳定启动器）。
+# 本脚本准备可选的 mv0 或容器 macvlan 出口，然后 exec jdn-boot（3.0 稳定启动器）。
 # jdn-boot 拉起可替换的 jdn serve worker；旧镜像没有 jdn-boot 时回退到 jdn serve。
 # 浏览器、转发、OpenVPN 三个组件均由 worker 看门狗拉起与重启，不在这里后台启动。
 # =============================================================================
@@ -20,12 +20,9 @@ ulimit -c 0 2>/dev/null || true
 
 log() { echo "[entry] $*"; }
 
-# 允许在 compose 中通过 command 选择入口脚本（Docker 会把 command 作为参数
-# 传给本 ENTRYPOINT）。例如：
-#   command: ["entrypoint-multi-nic.sh"]
-# 会把启动转交给 /usr/local/bin/entrypoint-multi-nic.sh；也支持
-#   command: ["sh", "entrypoint-multi-nic.sh"]
-# 不写 command、写 entrypoint.sh 或直接可执行的绝对路径时按原行为启动。
+# 兼容历史镜像的自定义入口参数：若容器参数传入 *.sh，则转交给
+# /usr/local/bin/<脚本>；传入 sh/ash 时先执行 shell 再转交。当前 3.1.0 单容器
+# 部署只使用本入口、不传额外入口参数。
 if [ $# -gt 0 ]; then
   case "$1" in
     sh|ash|/bin/sh|/bin/ash)
@@ -65,7 +62,7 @@ if [ "${JDN_SKIP_NIC_SETUP:-0}" = "1" ]; then
   log "跳过 mv0/macvlan 出口配置（由多网口入口使用宿主网卡）"
 else
 
-# ---- 固定容器出口网卡（测试版双容器 / Docker macvlan） ------------------
+# ---- 固定容器出口网卡（双容器 / Docker macvlan） ------------------
 # 两个容器各自在独立网络命名空间，通过 macvlan 接到宿主不同的物理网卡。
 # Docker 还会为本地管理接一个 bridge；桥的默认路由必须先被移除，否则节点业务
 # 和 OpenVPN 会从管理网桥出去。这里按容器 IP 找到 macvlan，重命名为约定名称，
@@ -189,7 +186,7 @@ if [ -n "$IFACE" ]; then
   sysctl -qw "net.ipv6.conf.$IFACE.autoconf=1"     || true
 
   # 可选 IPv4：MV_IP 指定 mv0 地址，并用 metric 200 的默认路由优先走 mv0
-  # （测试版双容器走 JDN_EGRESS_GATEWAY，不使用这里的 MV_IP）。
+  # （双容器走 JDN_EGRESS_GATEWAY，不使用这里的 MV_IP）。
   if [ -n "${MV_IP:-}" ]; then
     GW=${MV_GATEWAY:-}
     PREFIX=${MV_PREFIX:-24}
